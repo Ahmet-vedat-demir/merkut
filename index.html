@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.2.93 (web)">
+<html lang="tr" data-surum="0.2.94 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -361,6 +361,8 @@ body.camAcik #bildirim{bottom:calc(var(--camPx,var(--alt)) + 10px)}
 .dg .ok.acik svg{transform:rotate(90deg)}
 .dg .nok{width:10px;height:10px;border-radius:3px;flex:0 0 10px;margin-right:8px;border:1px solid rgba(255,255,255,.25)}
 .dg .ad{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.dg .telR{display:inline-flex;flex:0 0 auto;margin-right:6px;color:#FF4FB8}.dg .telR svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.dg.gizli .telR{opacity:.45}
 .dg .goz{width:34px;height:34px;display:grid;place-items:center;color:var(--soluk);flex:0 0 34px}
 .dg .goz svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8}
 .bos{color:var(--soluk);padding:14px;font-size:13px}
@@ -1035,6 +1037,7 @@ body.masaustu #agac .baslik{cursor:grab}
   <button id="mKutle" hidden>Kütle</button>
   <button id="mDikBak" hidden>Dik bak</button>
   <button id="mKenar">Kenar çizgileri: <b class="sec" id="mKenarD">Açık</b></button>
+  <button id="mEop">EOP çizgileri: <b class="sec" id="mEopD">Açık</b></button>
   <button id="mKalite">STEP kalitesi: <b class="sec" id="mKaliteD">Normal</b></button>
   <button id="mArka">Arka plan: <b class="sec" id="mArkaD">Lacivert</b></button>
   <div class="ay"></div>
@@ -1061,7 +1064,7 @@ body.masaustu #agac .baslik{cursor:grab}
     <div class="aySeg"><span class="ayEt"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg><span>Görünüm türü<small>Perspektif: uzaktaki küçük görünür · Paralel: ölçek her derinlikte aynı</small></span></span><div class="aySecim ikonlu" id="ayIzdusum"><button data-v="perspektif" title="Perspektif"><svg viewBox="0 0 24 24"><path d="M3 19L8 5h8l5 14z"/><path d="M8 5l-1 14M16 5l1 14"/></svg><span>Perspektif</span></button><button data-v="paralel" title="Paralel"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/><path d="M9.7 5v14M14.3 5v14"/></svg><span>Paralel</span></button></div></div>
     <div class="aySeg"><span class="ayEt"><svg viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></svg><span>Teğet kenarlar<small>Radyus gibi yumuşak geçişlerin sınır çizgileri</small></span></span><div class="aySecim ikonlu" id="ayTeget"><button data-v="goster" title="Göster"><svg viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/><path d="M2 12h5M12 2v5"/></svg><span>Göster</span></button><button data-v="soluk" title="Soluk"><svg viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/><path d="M2 12h5M12 2v5" stroke-dasharray="1.5 2" opacity=".55"/></svg><span>Soluk</span></button><button data-v="gizle" title="Gizle"><svg viewBox="0 0 24 24"><path d="M4 20v-8a8 8 0 0 1 8-8h8"/></svg><span>Gizle</span></button></div></div>
     <div class="aySeg"><span class="ayEt"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><span>Yüzey kalitesi<small>Hassas: daha pürüzsüz ama daha yavaş açılır (sonraki açılan dosyada geçerli)</small></span></span><div class="aySecim ikonlu" id="ayKalite"><button data-v="hizli" title="Hızlı"><svg viewBox="0 0 24 24"><path d="M12 4l7 4v8l-7 4-7-4V8z"/></svg><span>Hızlı</span></button><button data-v="normal" title="Normal"><svg viewBox="0 0 24 24"><path d="M12 4l5 1.5 3 4.5v4l-3 4.5-5 1.5-5-1.5-3-4.5v-4l3-4.5z"/></svg><span>Normal</span></button><button data-v="hassas" title="Hassas"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/><path d="M6.3 6.3l11.4 11.4M17.7 6.3L6.3 17.7" opacity=".5"/></svg><span>Hassas</span></button></div></div>
-    <div class="ayKarolar"><button class="ayAnah ayKaro" data-ayar="kenar" title="Parçanın kenarlarını çizer (çok büyük modellerde kendiliğinden kapanır)"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg><span>Kenar çizgileri</span><small>Parçanın kenarlarını çizer (çok büyük modellerde kendiliğinden kapanır)</small><i class="ayNokta"></i></button></div>
+    <div class="ayKarolar"><button class="ayAnah ayKaro" data-ayar="kenar" title="Parçanın kenarlarını çizer (çok büyük modellerde kendiliğinden kapanır)"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg><span>Kenar çizgileri</span><small>Parçanın kenarlarını çizer (çok büyük modellerde kendiliğinden kapanır)</small><i class="ayNokta"></i></button><button class="ayAnah ayKaro" data-ayar="eop" title="STEP içindeki tel eğriler: parça kenarı (EOP), kesim / trim hatları"><svg viewBox="0 0 24 24"><path d="M3 18c3-9 6-12 9-6s6 3 9-6"/><circle cx="3" cy="18" r="1.6"/><circle cx="21" cy="6" r="1.6"/></svg><span>EOP çizgileri</span><small>STEP içindeki tel eğriler: parça kenarı (EOP), kesim / trim hatları</small><i class="ayNokta"></i></button></div>
     <div class="ayIsik" id="ayIsik">
       <div class="ayEt ayEtTek"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/></svg><span>Işık<small>Hazır ayar seç ya da küredeki ışıkları sürükle. Işıklar ekrana bağlı: model dönerken seninle gelir.</small></span><button class="ayMini" id="ayIsikSifir" title="Varsayılan ışığa dön"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button></div>
       <div class="ayIsikHazir" id="ayIsikHazir"></div>
@@ -2834,8 +2837,12 @@ function stepAgacCikar(metin) {
   const ent = new Map(); // id -> {tip, govde}  (bellek için yalnızca gerekli tipler saklanır)
   const GEREKLI = /^(PRODUCT|PRODUCT_DEFINITION.*|NEXT_ASSEMBLY_USAGE_OCCURRENCE|SHAPE_DEFINITION_REPRESENTATION|SHAPE_REPRESENTATION_RELATIONSHIP|.*REPRESENTATION|MANIFOLD_SOLID_BREP|BREP_WITH_VOIDS|FACETED_BREP|SHELL_BASED_SURFACE_MODEL)$/;
   const re = /#(\d+)\s*=\s*([^;]*);/g;
+  // tel eğri (EOP) varsa tüm varlıkların konumu tutulur: eğri geometrisi gerektiğinde tembel okunur
+  const TEL_VAR = /WIREFRAME_SHAPE_REPRESENTATION|GEOMETRIC_CURVE_SET|WIREFRAME_MODEL|GEOMETRIC_SET\s*\(/i.test(text);
+  let telOfs = new Uint32Array(TEL_VAR ? 4096 : 0);
   let m;
   while ((m = re.exec(text)) !== null) {
+    if (TEL_VAR) { const id = +m[1]; if (id < 6e7) { if (id >= telOfs.length) { let n = telOfs.length; while (n <= id) n *= 2; const y = new Uint32Array(n); y.set(telOfs); telOfs = y; } telOfs[id] = m.index + 1; } }
     let govde = m[2];
     let tip;
     const bas = govde.trimStart();
@@ -2906,20 +2913,25 @@ function stepAgacCikar(metin) {
   for (const [pdsId, pdId] of pds) { const r = sdr.get(pdsId); if (r) { if (!pdTemsil.has(pdId)) pdTemsil.set(pdId, []); pdTemsil.get(pdId).push(...r); } }
 
   const KATI = new Set(['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'FACETED_BREP']);
+  // gövde sayısı + her gövdenin STEP'teki adı (çok gövdeli parçada "Parça · PartBody / Geometrical Set" gibi gösterilir)
+  const ANLAMSIZ = /^(|none|null|solid\d*|body\d*|shell\d*|open_shell|closed_shell|brep\d*|\d+)$/i;
+  const govdeAd = new Map();
   function govdeSay(pdId) {
     const bas = pdTemsil.get(pdId) || [];
     const gor = new Set(), kuyruk = [...bas];
-    let n = 0;
+    let n = 0; const adlar = []; govdeAd.set(pdId, adlar);
     while (kuyruk.length) {
       const r = kuyruk.pop(); if (gor.has(r)) continue; gor.add(r);
       const e = ent.get(r); if (!e) continue;
       if (e.tip === 'COMPLEX' || e.tip.endsWith('REPRESENTATION')) {
         const a = e.tip === 'COMPLEX' ? null : argumanlar(e.govde);
         const ogeler = a ? refler(a[1] || '') : refler(e.govde);
+        const tAd = a ? str(a[0]) : '';
         for (const o of ogeler) {
           const oe = ent.get(o); if (!oe) continue;
-          if (KATI.has(oe.tip)) n++;
-          else if (oe.tip === 'SHELL_BASED_SURFACE_MODEL') n += refler(argumanlar(oe.govde)[1] || '').length;
+          if (KATI.has(oe.tip)) { n++; const ad = str(argumanlar(oe.govde)[0]); adlar.push(!ANLAMSIZ.test(ad) ? ad : !ANLAMSIZ.test(tAd) ? tAd : ''); }
+          else if (oe.tip === 'SHELL_BASED_SURFACE_MODEL') { const oa = argumanlar(oe.govde); const k = refler(oa[1] || '').length; n += k; const ad = str(oa[0]); const ad2 = !ANLAMSIZ.test(ad) ? ad : !ANLAMSIZ.test(tAd) ? tAd : '';
+            for (let i = 0; i < k; i++) adlar.push(ad2 ? (k > 1 ? `${ad2} ${i + 1}` : ad2) : ''); }
         }
         for (const y of (srr.get(r) || [])) kuyruk.push(y);
       }
@@ -2927,21 +2939,201 @@ function stepAgacCikar(metin) {
     return n;
   }
 
+
+  // ---------------------------------------------------------------- TEL KAFES (EOP: parça kenarı eğrileri)
+  // Yüzey ağı motoru yalnızca yüzleri üçgenler; tel eğriler (GEOMETRIC_CURVE_SET, tel kafes temsilleri, EDGE_CURVE kümeleri)
+  // burada STEP metninden okunur, çizgiye çevrilir ve montaj konumlarıyla dünyaya taşınır. Gövde sayımına hiç dokunmaz.
+  const telVar = TEL_VAR;
+  const telOnbellek = new Map();
+  let telBirim = 1, telAci = 1;
+  if (telVar) {
+    const varlik = k => { const i = text.indexOf(k); if (i < 0) return null; const a = text.lastIndexOf('#', i), b = text.indexOf(';', i); return a < 0 || b < 0 ? null : [0, text.slice(a, b)]; };
+    const lu = varlik('LENGTH_UNIT');
+    if (lu) { const s = lu[1].toUpperCase();
+      if (/INCH/.test(s)) telBirim = 25.4; else if (/FOOT/.test(s)) telBirim = 304.8;
+      else if (/SI_UNIT\s*\(\s*\.MILLI\./.test(s)) telBirim = 1; else if (/SI_UNIT\s*\(\s*\.CENTI\./.test(s)) telBirim = 10;
+      else if (/SI_UNIT\s*\(\s*\.MICRO\./.test(s)) telBirim = 0.001; else if (/SI_UNIT\s*\(\s*\$\s*,\s*\.METRE\./.test(s)) telBirim = 1000; }
+    const au = varlik('PLANE_ANGLE_UNIT');
+    if (au && /CONVERSION_BASED_UNIT\s*\(\s*'DEG/i.test(au[1])) telAci = Math.PI / 180;
+  }
+  const telRe = /#(\d+)\s*=\s*([^;]*);/y;
+  function degerOku(s, i0) {   // STEP parametre ayrıştırıcı → [değer, son konum]
+    let i = i0;
+    const bos = () => { while (i < s.length && s.charCodeAt(i) <= 32) i++; };
+    function tek() {
+      bos(); const c = s[i];
+      if (c === '(') { i++; const L = []; bos(); if (s[i] === ')') { i++; return L; }
+        for (;;) { L.push(tek()); bos(); if (s[i] === ',') { i++; continue; } if (s[i] === ')') i++; break; } return L; }
+      if (c === "'") { let j = i + 1, o = ''; for (;;) { const k = s.indexOf("'", j); if (k < 0) { j = s.length; break; } if (s[k + 1] === "'") { o += s.slice(j, k + 1); j = k + 2; continue; } o += s.slice(j, k); j = k + 1; break; } i = j; return { s: o }; }
+      if (c === '#') { let j = i + 1; while (j < s.length && s.charCodeAt(j) >= 48 && s.charCodeAt(j) <= 57) j++; const v = s.slice(i + 1, j); i = j; return { r: v }; }
+      if (c === '.' && /[A-Z_]/i.test(s[i + 1] || '')) { const k = s.indexOf('.', i + 1); const v = s.slice(i + 1, k); i = k + 1; return { e: v.toUpperCase() }; }
+      if (c === '$' || c === '*') { i++; return null; }
+      let j = i; while (j < s.length && /[A-Za-z0-9_+\-.]/.test(s[j])) j++;
+      const tok = s.slice(i, j); i = j; bos();
+      if (s[i] === '(' && /^[A-Z_]/i.test(tok)) { const v = tek(); return { t: tok.toUpperCase(), v }; }
+      return parseFloat(tok);
+    }
+    const v = tek(); return [v, i];
+  }
+  function al(id) {   // varlığı tembel oku: {tip, a} ya da karmaşık {tip:'COMPLEX', p:{AD:[..]}}
+    if (telOnbellek.has(id)) return telOnbellek.get(id);
+    let r = null; const o = (+id < telOfs.length) ? telOfs[+id] - 1 : -1;
+    if (o >= 0) { telRe.lastIndex = o; const mm = telRe.exec(text);
+      if (mm) { const g = mm[2].trim();
+        if (g[0] === '(') { const p = {}; let i = 1;
+          for (;;) { while (i < g.length && g.charCodeAt(i) <= 32) i++; if (i >= g.length || g[i] === ')') break;
+            let j = i; while (j < g.length && /[A-Za-z0-9_]/.test(g[j])) j++; const ad = g.slice(i, j).toUpperCase(); if (!ad) break;
+            const [v, k] = degerOku(g, j); p[ad] = Array.isArray(v) ? v : []; i = k; }
+          r = { tip: 'COMPLEX', p }; }
+        else { const p = g.indexOf('('); const tip = g.slice(0, p).trim().toUpperCase(); const [v] = degerOku(g, p); r = { tip, a: Array.isArray(v) ? v : [] }; } } }
+    telOnbellek.set(id, r); return r;
+  }
+  const R_ = v => v && v.r;
+  const nokta = id => { const e = al(id); return e && e.tip === 'CARTESIAN_POINT' ? [+(e.a[1][0]) || 0, +(e.a[1][1]) || 0, +(e.a[1][2]) || 0] : null; };
+  const yon = id => { const e = al(id); if (!e) return null; if (e.tip === 'DIRECTION') { const d = e.a[1]; const L = Math.hypot(d[0] || 0, d[1] || 0, d[2] || 0) || 1; return [(d[0] || 0) / L, (d[1] || 0) / L, (d[2] || 0) / L]; }
+    if (e.tip === 'VECTOR') { const d = yon(R_(e.a[1])); const m = +e.a[2] || 1; return d && [d[0] * m, d[1] * m, d[2] * m]; } return null; };
+  const cap = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const nor_ = a => { const L = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / L, a[1] / L, a[2] / L]; };
+  function eksen(id) {   // AXIS2_PLACEMENT_3D → {o,x,y,z}
+    const e = al(id); const o = (e && nokta(R_(e.a[1]))) || [0, 0, 0];
+    if (!e || e.tip !== 'AXIS2_PLACEMENT_3D') return { o, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+    const z = (R_(e.a[2]) && yon(R_(e.a[2]))) || [0, 0, 1]; let x = (R_(e.a[3]) && yon(R_(e.a[3]))) || (Math.abs(z[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]);
+    const zn = nor_(z); const d = x[0] * zn[0] + x[1] * zn[1] + x[2] * zn[2]; x = nor_([x[0] - d * zn[0], x[1] - d * zn[1], x[2] - d * zn[2]]);
+    return { o, x, y: cap(zn, x), z: zn };
+  }
+  // 3x4 afin matris [r00 r01 r02 tx r10 .. r22 tz]
+  const M_BIR = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  const eksenM = a => [a.x[0], a.y[0], a.z[0], a.o[0], a.x[1], a.y[1], a.z[1], a.o[1], a.x[2], a.y[2], a.z[2], a.o[2]];
+  const carp = (A, B) => { const C = new Array(12); for (let r = 0; r < 3; r++) { for (let c = 0; c < 4; c++) { let v = A[4 * r] * B[c] + A[4 * r + 1] * B[4 + c] + A[4 * r + 2] * B[8 + c]; if (c === 3) v += A[4 * r + 3]; C[4 * r + c] = v; } } return C; };
+  const ters = A => { const R = [A[0], A[4], A[8], A[1], A[5], A[9], A[2], A[6], A[10]]; const t = [A[3], A[7], A[11]];
+    return [R[0], R[1], R[2], -(R[0] * t[0] + R[1] * t[1] + R[2] * t[2]), R[3], R[4], R[5], -(R[3] * t[0] + R[4] * t[1] + R[5] * t[2]), R[6], R[7], R[8], -(R[6] * t[0] + R[7] * t[1] + R[8] * t[2])]; };
+  const uygula = (M, p) => [M[0] * p[0] + M[1] * p[1] + M[2] * p[2] + M[3], M[4] * p[0] + M[5] * p[1] + M[6] * p[2] + M[7], M[8] * p[0] + M[9] * p[1] + M[10] * p[2] + M[11]];
+
+  // ---- eğriler: {ev(t), t0, t1, per, ters(q)}
+  const egriOnb = new Map();
+  function bspline(deg, P, W, mult, knots) {
+    const U = []; mult.forEach((m, i) => { for (let k = 0; k < m; k++) U.push(+knots[i]); });
+    const n = P.length; if (U.length !== n + deg + 1 || n <= deg) return null;
+    const ev = t => {
+      let k = deg; while (k < n - 1 && t >= U[k + 1]) k++;
+      const d = []; for (let j = 0; j <= deg; j++) { const p = P[k - deg + j], w = W ? W[k - deg + j] : 1; d.push([p[0] * w, p[1] * w, p[2] * w, w]); }
+      for (let r = 1; r <= deg; r++) for (let j = deg; j >= r; j--) { const i = k - deg + j; const den = U[i + deg - r + 1] - U[i]; const a = den ? (t - U[i]) / den : 0; for (let c = 0; c < 4; c++) d[j][c] = (1 - a) * d[j - 1][c] + a * d[j][c]; }
+      const q = d[deg]; return [q[0] / q[3], q[1] / q[3], q[2] / q[3]];
+    };
+    return { ev, t0: U[deg], t1: U[n], adet: Math.min(400, Math.max(16, n * 6)) };
+  }
+  function egri(id) {
+    if (egriOnb.has(id)) return egriOnb.get(id);
+    egriOnb.set(id, null);   // döngü koruması
+    const e = al(id); let c = null;
+    if (e) try {
+      if (e.tip === 'LINE') { const p = nokta(R_(e.a[1])), d = yon(R_(e.a[2])); if (p && d) c = { ev: t => [p[0] + t * d[0], p[1] + t * d[1], p[2] + t * d[2]], t0: 0, t1: 1, adet: 1, cizgi: true, ters: q => ((q[0] - p[0]) * d[0] + (q[1] - p[1]) * d[1] + (q[2] - p[2]) * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1) }; }
+      else if (e.tip === 'CIRCLE' || e.tip === 'ELLIPSE') { const A = eksen(R_(e.a[1])); const r1 = +e.a[2], r2 = e.tip === 'ELLIPSE' ? +e.a[3] : r1;
+        c = { ev: t => { const a = r1 * Math.cos(t), b = r2 * Math.sin(t); return [A.o[0] + a * A.x[0] + b * A.y[0], A.o[1] + a * A.x[1] + b * A.y[1], A.o[2] + a * A.x[2] + b * A.y[2]]; }, t0: 0, t1: 2 * Math.PI, per: 2 * Math.PI, aci: true,
+          ters: q => { const v = [q[0] - A.o[0], q[1] - A.o[1], q[2] - A.o[2]]; return Math.atan2((v[0] * A.y[0] + v[1] * A.y[1] + v[2] * A.y[2]) / (r2 || 1), (v[0] * A.x[0] + v[1] * A.x[1] + v[2] * A.x[2]) / (r1 || 1)); } }; }
+      else if (e.tip === 'POLYLINE') { const P = (e.a[1] || []).map(v => nokta(R_(v))).filter(Boolean); if (P.length >= 2) c = { poli: P, ev: t => { const i = Math.max(0, Math.min(P.length - 2, Math.floor(t))); const f = t - i; return [P[i][0] + f * (P[i + 1][0] - P[i][0]), P[i][1] + f * (P[i + 1][1] - P[i][1]), P[i][2] + f * (P[i + 1][2] - P[i][2])]; }, t0: 0, t1: P.length - 1 }; }
+      else if (e.tip === 'B_SPLINE_CURVE_WITH_KNOTS') { const P = (e.a[2] || []).map(v => nokta(R_(v))); if (P.every(Boolean)) c = bspline(+e.a[1], P, null, e.a[6] || [], e.a[7] || []); }
+      else if (e.tip === 'COMPLEX' && e.p.B_SPLINE_CURVE) { const b = e.p.B_SPLINE_CURVE, deg = +b[0]; const P = (b[1] || []).map(v => nokta(R_(v)));
+        const W = e.p.RATIONAL_B_SPLINE_CURVE ? (e.p.RATIONAL_B_SPLINE_CURVE[0] || []).map(Number) : null;
+        if (P.every(Boolean)) { const n = P.length;
+          if (e.p.B_SPLINE_CURVE_WITH_KNOTS) c = bspline(deg, P, W, e.p.B_SPLINE_CURVE_WITH_KNOTS[0] || [], e.p.B_SPLINE_CURVE_WITH_KNOTS[1] || []);
+          else if (e.p.BEZIER_CURVE) c = bspline(deg, P, W, [deg + 1, deg + 1], [0, 1]);
+          else if (e.p.UNIFORM_CURVE) c = bspline(deg, P, W, Array(n + deg + 1).fill(1), Array.from({ length: n + deg + 1 }, (_, i) => i - deg));
+          else if (e.p.QUASI_UNIFORM_CURVE) { const k = n - deg; c = bspline(deg, P, W, [deg + 1].concat(Array(Math.max(0, k - 1)).fill(1), [deg + 1]), Array.from({ length: k + 1 }, (_, i) => i)); } } }
+      else if (e.tip === 'TRIMMED_CURVE') { const b = egri(R_(e.a[1])); if (b) c = kirp(b, e.a[2] || [], e.a[3] || [], !(e.a[4] && e.a[4].e === 'F'), e.a[5] && e.a[5].e); }
+      else if (e.tip === 'COMPOSITE_CURVE') { const P = []; for (const s of (e.a[1] || [])) { const se = al(R_(s)); if (!se) continue; const pc = egri(R_(se.a[2])); if (!pc) continue; const pts = ornekle(pc); if (se.a[1] && se.a[1].e === 'F') pts.reverse(); P.push(...pts); } if (P.length >= 2) c = { poli: P, t0: 0, t1: P.length - 1 }; }
+      else if (e.tip === 'SURFACE_CURVE' || e.tip === 'SEAM_CURVE' || e.tip === 'INTERSECTION_CURVE' || e.tip === 'BOUNDED_SURFACE_CURVE') c = egri(R_(e.a[1]));
+      else if (e.tip === 'COMPLEX' && e.p.SURFACE_CURVE) c = egri(R_(e.p.SURFACE_CURVE[0]));
+    } catch (er) { c = null; }
+    egriOnb.set(id, c); return c;
+  }
+  function trimParam(b, liste) {   // kırpma: önce nokta (birimden bağımsız), yoksa parametre
+    let p = null, n = null;
+    for (const v of liste) { if (v && v.r) { const q = nokta(v.r); if (q) n = q; } else if (v && v.t === 'PARAMETER_VALUE') p = +v.v[0]; else if (typeof v === 'number') p = v; }
+    if (n && b.ters) return b.ters(n);
+    if (n && (b.poli || !b.ters)) { let en = 0, d0 = Infinity; const m = b.poli ? b.poli.length - 1 : 200; for (let i = 0; i <= m; i++) { const t = b.poli ? i : b.t0 + (b.t1 - b.t0) * i / m; const q = b.poli ? b.poli[i] : b.ev(t); const d = (q[0] - n[0]) ** 2 + (q[1] - n[1]) ** 2 + (q[2] - n[2]) ** 2; if (d < d0) { d0 = d; en = t; } } return en; }
+    if (p !== null) return b.aci ? p * telAci : p;
+    return null;
+  }
+  function kirp(b, l1, l2, yonu, tercih) {
+    let t1 = trimParam(b, l1), t2 = trimParam(b, l2); if (t1 === null) t1 = b.t0; if (t2 === null) t2 = b.t1;
+    if (b.per) { if (yonu) { while (t2 <= t1 + 1e-9) t2 += b.per; } else { while (t2 >= t1 - 1e-9) t2 -= b.per; } }
+    return Object.assign({}, b, { t0: Math.min(t1, t2), t1: Math.max(t1, t2) });
+  }
+  function ornekle(c) {   // eğri → nokta dizisi
+    if (c.poli && !c.ev) return c.poli.slice();
+    if (c.poli) { const P = []; const a = c.t0, b = c.t1; P.push(c.ev(a)); for (let i = Math.floor(a) + 1; i < b; i++) P.push(c.poli[i]); P.push(c.ev(b)); return P; }
+    let n = c.cizgi ? 1 : c.per ? Math.max(4, Math.ceil(Math.abs(c.t1 - c.t0) / (Math.PI / 36))) : (c.adet || 32);
+    const P = []; for (let i = 0; i <= n; i++) P.push(c.ev(c.t0 + (c.t1 - c.t0) * i / n)); return P;
+  }
+  // ---- temsil öğeleri → çizgiler (temsil yerel koordinatında)
+  const EGRI_TIP = /^(LINE|CIRCLE|ELLIPSE|POLYLINE|B_SPLINE_CURVE.*|TRIMMED_CURVE|COMPOSITE_CURVE|SURFACE_CURVE|SEAM_CURVE|INTERSECTION_CURVE|BOUNDED_SURFACE_CURVE)$/;
+  function ogeTel(id, M, out, derin) {
+    if (derin > 8 || out.length > 6e6) return; const e = al(id); if (!e) return;
+    const t = e.tip;
+    const ciz = P => { for (let i = 0; i + 1 < P.length; i++) { const a = uygula(M, P[i]), b = uygula(M, P[i + 1]); out.push(a[0], a[1], a[2], b[0], b[1], b[2]); } };
+    if (EGRI_TIP.test(t) || (t === 'COMPLEX' && (e.p.B_SPLINE_CURVE || e.p.SURFACE_CURVE))) { const c = egri(id); if (c) ciz(ornekle(c)); return; }
+    if (t === 'GEOMETRIC_CURVE_SET' || t === 'GEOMETRIC_SET') { for (const v of (e.a[1] || [])) if (v && v.r) ogeTel(v.r, M, out, derin + 1); return; }
+    if (t === 'EDGE_BASED_WIREFRAME_MODEL' || t === 'SHELL_BASED_WIREFRAME_MODEL' || t === 'CONNECTED_EDGE_SET' || t === 'WIRE_SHELL' || t === 'EDGE_LOOP' || t === 'PATH') { for (const v of (e.a[1] || [])) if (v && v.r) ogeTel(v.r, M, out, derin + 1); return; }
+    if (t === 'ORIENTED_EDGE') { if (e.a[3] && e.a[3].r) ogeTel(e.a[3].r, M, out, derin + 1); return; }
+    if (t === 'EDGE_CURVE') { const b = egri(R_(e.a[3])); if (!b) return; const v1 = al(R_(e.a[1])), v2 = al(R_(e.a[2]));
+      const p1 = v1 && nokta(R_(v1.a[1])), p2 = v2 && nokta(R_(v2.a[1]));
+      let c = b; if (p1 && p2 && (b.ters || b.poli) && !(R_(e.a[1]) === R_(e.a[2]) && b.per)) c = kirp(b, [{ r: R_(v1.a[1]) }], [{ r: R_(v2.a[1]) }], !(e.a[4] && e.a[4].e === 'F'));
+      ciz(ornekle(c)); return; }
+    if (t === 'MAPPED_ITEM') { const rm = al(R_(e.a[1])); if (!rm || rm.tip !== 'REPRESENTATION_MAP') return; const hedef = al(R_(e.a[2]));
+      const T = hedef && hedef.tip === 'AXIS2_PLACEMENT_3D' ? carp(eksenM(eksen(R_(e.a[2]))), ters(eksenM(eksen(R_(rm.a[0]))))) : M_BIR;
+      const rep = al(R_(rm.a[1])); if (rep && rep.a) for (const v of (rep.a[1] || [])) if (v && v.r) ogeTel(v.r, carp(M, T), out, derin + 1); return; }
+  }
+  const pdTelOnb = new Map();
+  function pdTel(pdId) {   // parçanın kendi temsillerindeki tel eğriler (parça yerel koordinatı)
+    if (pdTelOnb.has(pdId)) return pdTelOnb.get(pdId);
+    const out = []; const gor = new Set(), kuyruk = [...(pdTemsil.get(pdId) || [])];
+    while (kuyruk.length) { const r = kuyruk.pop(); if (gor.has(r)) continue; gor.add(r);
+      const e = ent.get(r); if (!e) continue;
+      if (e.tip === 'COMPLEX' || e.tip.endsWith('REPRESENTATION')) {
+        const ogeler = e.tip === 'COMPLEX' ? refler(e.govde) : refler(argumanlar(e.govde)[1] || '');
+        for (const o of ogeler) { if (ent.has(o)) continue; ogeTel(o, M_BIR, out, 0); }
+        for (const y of (srr.get(r) || [])) kuyruk.push(y);
+      } }
+    const v = out.length ? out : null; pdTelOnb.set(pdId, v); return v;
+  }
+  function pdTemsilleri(pdId) { const gor = new Set(), k = [...(pdTemsil.get(pdId) || [])]; while (k.length) { const r = k.pop(); if (gor.has(r)) continue; gor.add(r); for (const y of (srr.get(r) || [])) k.push(y); } return gor; }
+  // montaj konumu: NAUO → (alt parçanın uzayından üst montaja) dönüşüm
+  const nauoDon = new Map();
+  if (telVar) for (const [id, e] of ent) {
+    if (e.tip !== 'CONTEXT_DEPENDENT_SHAPE_REPRESENTATION') continue;
+    const a = argumanlar(e.govde); const rr = ent.get(ref(a[0])), hedef = pds.get(ref(a[1])); if (!rr || !hedef) continue;
+    const k = al(ref(a[0])); if (!k || k.tip !== 'COMPLEX' || !k.p.REPRESENTATION_RELATIONSHIP || !k.p.REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION) continue;
+    const rel = k.p.REPRESENTATION_RELATIONSHIP; const tr = al(R_(k.p.REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION[0]));
+    if (!tr || tr.tip !== 'ITEM_DEFINED_TRANSFORMATION') continue;
+    const T = carp(eksenM(eksen(R_(tr.a[3]))), ters(eksenM(eksen(R_(tr.a[2])))));
+    nauoDon.set(hedef, { T, r1: R_(rel[2]), r2: R_(rel[3]) });
+  }
+  function telDonusum(nauoId, altPd) {
+    const d = nauoDon.get(String(nauoId)); if (!d) return M_BIR;
+    const alt = pdTemsilleri(altPd); return (alt.has(d.r1) || !alt.has(d.r2)) ? d.T : ters(d.T);
+  }
+  function telDunya(yerel, M) { const f = telBirim; const o = new Float32Array(yerel.length);
+    for (let i = 0; i < yerel.length; i += 3) { const x = yerel[i], y = yerel[i + 1], z = yerel[i + 2]; o[i] = (M[0] * x + M[1] * y + M[2] * z + M[3]) * f; o[i + 1] = (M[4] * x + M[5] * y + M[6] * z + M[7]) * f; o[i + 2] = (M[8] * x + M[9] * y + M[10] * z + M[11]) * f; }
+    return o; }
+  let telToplam = 0;
+
   const cocuk = new Map(); const altlar = new Set();
   for (const n of nauo.sort((a, b) => a.id - b.id)) {
     if (!cocuk.has(n.ust)) cocuk.set(n.ust, []); cocuk.get(n.ust).push(n); altlar.add(n.alt);
   }
   const kokler = [...pd.keys()].filter(p => !altlar.has(p)).sort((a, b) => a - b);
   const sayCache = new Map();
-  function dugum(pdId, ad, derinlik) {
+  function dugum(pdId, ad, derinlik, M) {
     const u = urun.get(pdf.get(pd.get(pdId))) || { ad: '', aciklama: '' };
     const n = { ad: ad || u.ad || 'Adsız', ref: u.ad, cocuklar: [], govde: 0 };
     const c = cocuk.get(pdId) || [];
-    if (c.length && derinlik < 60) for (const k of c) n.cocuklar.push(dugum(k.alt, k.ad, derinlik + 1));
-    else { if (!sayCache.has(pdId)) sayCache.set(pdId, govdeSay(pdId)); n.govde = sayCache.get(pdId); }
+    if (c.length && derinlik < 60) for (const k of c) n.cocuklar.push(dugum(k.alt, k.ad, derinlik + 1, telVar ? carp(M, telDonusum(k.id, k.alt)) : M));
+    else { if (!sayCache.has(pdId)) sayCache.set(pdId, govdeSay(pdId)); n.govde = sayCache.get(pdId); const ga = govdeAd.get(pdId); if (n.govde > 1 && ga && ga.some(Boolean)) n.govdeAd = ga; }
+    if (telVar && telToplam < 6e6) { let y = null; try { y = pdTel(pdId); } catch (e) { y = null; } if (y) { n.tel = telDunya(y, M); telToplam += y.length; } }
     return n;
   }
-  return { mod, kokler: kokler.map(k => dugum(k, '', 0)) };
+  return { mod, tel: telVar, kokler: kokler.map(k => dugum(k, '', 0, M_BIR)) };
 }
 if (typeof module !== 'undefined') module.exports = { stepAgacCikar };
 </script>
@@ -4128,6 +4320,13 @@ sahne.add(kamera);
 const isik = isikKur(sahne, kamera);
 const model = new THREE.Group(); model.matrixAutoUpdate = false; sahne.add(model);
 const kenarGrup = new THREE.Group(); kenarGrup.matrixAutoUpdate = false; sahne.add(kenarGrup);
+// EOP / tel eğriler (STEP'teki serbest eğriler): ayrı grup, kendi rengiyle; seçim ışınına girmez
+const telGrup = new THREE.Group(); telGrup.matrixAutoUpdate = false; sahne.add(telGrup);
+const telMalzeme = new THREE.LineBasicMaterial({ color: 0xFF4FB8 });
+function telNesne(dizi, dg) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(dizi, 3)); g.computeBoundingBox(); g.computeBoundingSphere();
+  const o = new THREE.LineSegments(g, telMalzeme); o.raycast = () => {}; o.renderOrder = 2; o.userData.telDugum = dg; telGrup.add(o); return o;
+}
 const olcuGrup = new THREE.Group(); sahne.add(olcuGrup);
 
 const kontrol = new THREE.SerbestKontrol(kamera, renderer.domElement);
@@ -4144,10 +4343,12 @@ let kirpKutu = null, kirpImza = '';
 function kirpmaGecersiz() { kirpKutu = null; }
 function kirpmaAyarla() {
   let gz = 0; for (const p of D.parcalar) if (p.gizli) gz++;
-  const imza = D.parcalar.length + ':' + model.children.length + ':' + gz;
+  let tg = 0; for (const o of telGrup.children) if (o.visible) tg++;
+  const imza = D.parcalar.length + ':' + model.children.length + ':' + gz + ':' + tg;
   if (!kirpKutu || imza !== kirpImza) {
     kirpImza = imza; const k = new THREE.Box3(); const g = new THREE.Box3();
     for (const p of D.parcalar) if (!p.gizli) for (const o of p.nesneler) if (o.geometry && o.geometry.boundingBox) k.union(g.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+    for (const o of telGrup.children) if (o.visible) k.union(g.copy(o.geometry.boundingBox));
     if (k.isEmpty()) model.traverse(o => { if (o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); k.union(g.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });
     kirpKutu = k.isEmpty() ? null : { c: k.getCenter(new V3()), R: Math.max(k.getSize(new V3()).length() / 2, 1e-3) };
   }
@@ -4316,7 +4517,7 @@ async function dosyaAc(f) {
 function sahneTemizle() {
   if (window.camKapat) camKapat(true);
   kumpasAc(false); secimTemizle(); if (window.pmiTemizle) pmiTemizle(); ucsKaldir(); kesitAc(false); kutleAc(false); D.olcumler = []; olcumListeYaz();
-  for (const g of [model, kenarGrup]) { while (g.children.length) { const c = g.children.pop(); if (c.geometry) { c.geometry.dispose(); if (c.geometry.userData.kenarGeo) c.geometry.userData.kenarGeo.dispose(); } } }
+  for (const g of [model, kenarGrup, telGrup]) { while (g.children.length) { const c = g.children.pop(); if (c.geometry) { c.geometry.dispose(); if (c.geometry.userData.kenarGeo) c.geometry.userData.kenarGeo.dispose(); } } }
   D.parcalar = []; D.agacKok = null; D.dxf = null; D.dxfGeo = null; D.grupRenk = new Map(); D.dxfIndeks = null;
   kontrol.enableRotate = true; kontrol.touches.ONE = THREE.TOUCH.ROTATE; kontrol.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
   kamera.up.set(0, 0, 1);
@@ -4357,19 +4558,21 @@ function stepYukle(tampon, tur, boyut) { // tampon worker'a devredilir
 
 const GENEL_AD = /^(|solid\d*|body\d*|part|product|partbody|shell\d*|none|open_shell|closed_shell)$/i;
 function stepKur(s) {
-  if (!s.meshler.length) throw new Error('Dosyada gösterilebilir katı/yüzey yok. (Harici referanslı bir montaj olabilir: parçalar ayrı dosyalarda.)');
+  const telAgac = s.agac && s.agac.tel ? (function top(n, out) { if (n.tel) out.push(n.tel); n.cocuklar.forEach(c => top(c, out)); return out; })({ cocuklar: s.agac.kokler }, []) : [];
+  if (!s.meshler.length && !telAgac.length) throw new Error('Dosyada gösterilebilir katı/yüzey yok. (Harici referanslı bir montaj olabilir: parçalar ayrı dosyalarda.)');
   // mesh -> three.js
   const meshObj = s.meshler.map((m, i) => meshOlustur(m, i));
   // ağaç: STEP metninden kurulan ağacın gövde sayısı motorla tutuyorsa onu kullan
   const sira = []; (function g(n) { sira.push(...n.meshes); n.cocuklar.forEach(g); })(s.motorAgac);
   let kok;
   const toplam = s.agac ? (function say(n) { return n.govde + n.cocuklar.reduce((a, c) => a + say(c), 0); })({ govde: 0, cocuklar: s.agac.kokler }) : -1;
-  if (s.agac && toplam === sira.length && toplam > 0) {
+  if (s.agac && toplam === sira.length && (toplam > 0 || telAgac.length)) {
     let k = 0;
     const kur = (n, ust) => {
       const d = { ad: n.ad, ref: n.ref, cocuklar: [], parcalar: [], ust };
       if (n.cocuklar.length) n.cocuklar.forEach(c => d.cocuklar.push(kur(c, d)));
-      else for (let j = 0; j < n.govde; j++) d.parcalar.push(parcaOlustur(n.govde > 1 ? `${n.ad} (${j + 1})` : n.ad, [meshObj[sira[k++]]], d));
+      else for (let j = 0; j < n.govde; j++) d.parcalar.push(parcaOlustur(n.govde > 1 ? (n.govdeAd && n.govdeAd[j] ? `${n.ad} · ${n.govdeAd[j]}` : `${n.ad} (${j + 1})`) : n.ad, [meshObj[sira[k++]]], d));
+      if (n.tel && n.tel.length) d.tel = telNesne(n.tel, d);
       return d;
     };
     kok = { ad: D.ad, cocuklar: [], parcalar: [], ust: null };
@@ -4385,6 +4588,9 @@ function stepKur(s) {
       return d;
     };
     kok = kur(s.motorAgac, null); kok.ad = D.ad;
+    // ağaç motorla eşleşmediyse tel eğriler tek bir "EOP" düğümünde toplanır
+    if (telAgac.length) { let L = 0; telAgac.forEach(t => L += t.length); const hep = new Float32Array(L); let o = 0; telAgac.forEach(t => { hep.set(t, o); o += t.length; });
+      const d = { ad: 'EOP', cocuklar: [], parcalar: [], ust: kok }; d.tel = telNesne(hep, d); kok.cocuklar.push(d); }
   }
   // tek çocuklu kök sadeleştir
   while (kok.cocuklar.length === 1 && !kok.parcalar.length && kok.ust === null) { const c = kok.cocuklar[0]; c.ust = null; c.ad = c.ad || kok.ad; kok = c; }
@@ -4392,7 +4598,8 @@ function stepKur(s) {
   let ucgen = 0; meshObj.forEach(o => ucgen += o.geometry.index.count / 3);
   D.kenar = ucgen < 1.5e6; kenarYaz();
   if (D.kenar) kenarlariHazirla();
-  $('altBaslik').textContent = `${D.parcalar.length} parça · ${(ucgen / 1000).toFixed(0)}k üçgen`;
+  $('altBaslik').textContent = `${D.parcalar.length} parça · ${(ucgen / 1000).toFixed(0)}k üçgen` + (telGrup.children.length ? ` · EOP ${telGrup.children.length}` : '');
+  if (telGrup.children.length) { telGorunurluk(); setTimeout(() => bildir(window.hnlAyar.eop !== false ? `EOP: ${telGrup.children.length} yerde tel eğri gösteriliyor` : 'Dosyada EOP var (gizli: ayarlardan aç)', 2600), 300); }
 }
 
 function meshOlustur(m, i) {
@@ -4757,7 +4964,7 @@ function kutuyaOdaklan(kutu, yon) {
   kamera.lookAt(merkez); kontrol.update(); ciz();
 }
 const YON = { izo: new V3(1, -1, 0.8), on: new V3(0, -1, 0), ust: new V3(0, -0.0005, 1), sag: new V3(1, 0, 0) };
-function tumunuSigdir(yon) { kutuyaOdaklan(gorunurKutu(D.parcalar.filter(p => !p.gizli)), yon ? YON[yon] : null); }
+function tumunuSigdir(yon) { const k = gorunurKutu(D.parcalar.filter(p => !p.gizli)); if (D.agacKok) { const t = telKutu(dugumTelleri(D.agacKok)); if (!t.isEmpty()) k.union(t); } kutuyaOdaklan(k, yon ? YON[yon] : null); }
 $('vSigdir').onclick = () => tumunuSigdir(D.tur === 'dxf' ? 'ust' : null);
 $('vIzo').onclick = () => tumunuSigdir('izo'); $('vOn').onclick = () => tumunuSigdir('on');
 $('vUst').onclick = () => tumunuSigdir('ust'); $('vSag').onclick = () => tumunuSigdir('sag');
@@ -4767,8 +4974,20 @@ $('vGoster').onclick = () => { D.parcalar.forEach(p => p.gizli = false); gorunur
 function gorunurlukUygula() {
   kirpmaGecersiz();
   for (const p of D.parcalar) for (const o of p.nesneler) { o.visible = !p.gizli; if (o.userData.kenar) o.userData.kenar.visible = !p.gizli && D.kenar; }
+  telGorunurluk(true);
   agacYenile(); ciz();
 }
+// EOP görünürlüğü: genel anahtar · düğüm gizli mi · parçaları gizliyse onunla gizlenir · izolasyonda yalnız-tel düğümler gizlenir
+function telGorunurluk(sessiz) {
+  const ac = window.hnlAyar.eop !== false;
+  for (const o of telGrup.children) { const d = o.userData.telDugum;
+    o.visible = ac && !d.telGizli && !(d.parcalar.length && d.parcalar.every(p => p.gizli)) && !(izoleOnce && !d.parcalar.length); }
+  const e = $('mEopD'); if (e) e.textContent = ac ? 'Açık' : 'Kapalı';
+  if (!sessiz) { agacYenile(); ciz(); }
+}
+window.telGorunurluk = telGorunurluk;
+function dugumTelleri(d, out = []) { if (d.tel) out.push(d); d.cocuklar.forEach(c => dugumTelleri(c, out)); return out; }
+function telKutu(dlar) { const k = new THREE.Box3(); for (const d of dlar) if (d.tel && d.tel.visible) k.union(geciciKutu.copy(d.tel.geometry.boundingBox)); return k; }
 function parcaMalzemesi(p) {
   for (const o of p.nesneler) {
     if (D.secili.has(p)) o.material = o.isMesh ? malzemeSecim : cizgiSecim;
@@ -4865,6 +5084,8 @@ function agacCiz() {
 const SVG_OK = '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
 const SVG_GOZ = '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const SVG_GIZLI = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.9 8.3 2 12 2 12s4 7 10 7a9.7 9.7 0 0 0 4.4-1"/></svg>';
+const SVG_TEL = '<svg viewBox="0 0 24 24"><path d="M3 18c3-9 6-12 9-6s6 3 9-6"/><circle cx="3" cy="18" r="1.6"/><circle cx="21" cy="6" r="1.6"/></svg>';
+function telRozet(el) { const s = document.createElement('span'); s.className = 'telR'; s.title = 'EOP / tel eğri içerir'; s.innerHTML = SVG_TEL; el.insertBefore(s, el.querySelector('.ad')); }
 let agacZ = null;
 function agacYenile() { if (agacZ) return; agacZ = requestAnimationFrame(() => { agacZ = null; agacYenileHemen(); }); }
 function agacYenileHemen() {
@@ -4879,13 +5100,15 @@ function agacYenileHemen() {
   };
   const gez = (dg, derinlik) => {
     if (dg.ust && !dg.cocuklar.length && dg.parcalar.length === 1) { parcaSatiri(dg.parcalar[0], derinlik); return; }
-    const tum = dugumParcalari(dg); const gizli = tum.length && tum.every(p => p.gizli); const sec = tum.length && tum.every(p => D.secili.has(p));
+    const tum = dugumParcalari(dg); const tel = dugumTelleri(dg);
+    const gizli = tum.length ? tum.every(p => p.gizli) : !!(tel.length && tel.every(d => d.telGizli)); const sec = tum.length && tum.every(p => D.secili.has(p));
     const acik = acikDugum.has(dg);
-    const el = satir(dg.ad, derinlik, { acik, gizli, secili: sec });
+    const el = satir(dg.ad, derinlik, { acik, gizli, secili: sec, yaprak: !dg.cocuklar.length && !dg.parcalar.length });
+    if (dg.tel) telRozet(el);
     el.querySelector('.ok').onclick = ev => { ev.stopPropagation(); acik ? acikDugum.delete(dg) : acikDugum.add(dg); agacYenile(); };
-    el.querySelector('.goz').onclick = ev => { ev.stopPropagation(); tum.forEach(p => p.gizli = !gizli); gorunurlukUygula(); };
+    el.querySelector('.goz').onclick = ev => { ev.stopPropagation(); tum.forEach(p => p.gizli = !gizli); tel.forEach(d => d.telGizli = !gizli); gorunurlukUygula(); };
     el.onclick = () => { secimYap(tum, false); };
-    el.ondblclick = () => kutuyaOdaklan(gorunurKutu(tum));
+    el.ondblclick = () => { const k = gorunurKutu(tum); const t = telKutu(tel); if (!t.isEmpty()) k.union(t); kutuyaOdaklan(k); };
     if (!acik || sayac > 4000) return;
     dg.cocuklar.forEach(c => gez(c, derinlik + 1));
     dg.parcalar.forEach(p => parcaSatiri(p, derinlik + 1));
@@ -4894,7 +5117,7 @@ function agacYenileHemen() {
     if (sayac > 4000) return;
     const o = p.nesneler[0]; const renk = p.ozelRenk ? hexStr(p.ozelRenk) : hexStr(o.userData.renk);
     const el = satir(p.ad, derinlik, { yaprak: true, renk, gizli: p.gizli, secili: D.secili.has(p) });
-    el.dataset.p = p.id;
+    el.dataset.p = p.id; if (p.dugum && p.dugum.tel && p.dugum.parcalar.length === 1 && !p.dugum.cocuklar.length) telRozet(el);
     el.querySelector('.goz').onclick = ev => { ev.stopPropagation(); p.gizli = !p.gizli; gorunurlukUygula(); };
     el.onclick = () => { secimYap([p], false); };
     el.ondblclick = () => kutuyaOdaklan(gorunurKutu([p]));
@@ -4968,7 +5191,7 @@ window.arkaPlanSiradaki = () => { let cur = 'lacivert'; try { cur = localStorage
 try { let a = localStorage.getItem('hnlArka') || 'lacivert'; if (a === 'catia') { a = 'gok'; localStorage.setItem('hnlArka', a); } arkaPlanUygula(a); } catch (e) { arkaPlanUygula('lacivert'); }
 $('mArka').onclick = () => { const ad = window.arkaPlanSiradaki(); bildir('Arka plan: ' + ad, 1400); };
 // ---- Ayarlar (görünüm, taslak, tasarım); window.hnlAyar diğer modüllerden okunur
-const AYAR_VARSAYILAN = { izdusum: 'perspektif', teget: 'goster', izgara: true, yapis: true, yon: true, g1: true, otoKayit: true, arayuz: 'oto', fare: 'merkut', tekerTers: false };
+const AYAR_VARSAYILAN = { izdusum: 'perspektif', teget: 'goster', izgara: true, yapis: true, yon: true, g1: true, otoKayit: true, eop: true, arayuz: 'oto', fare: 'merkut', tekerTers: false };
 window.hnlAyar = Object.assign({}, AYAR_VARSAYILAN);
 try { Object.assign(window.hnlAyar, JSON.parse(localStorage.getItem('hnlAyar') || '{}')); } catch (e) {}
 { const ESKI = { catia: 'ortaKaydir', solidworks: 'ortaDondur', nx: 'ortaDondurSag', onshape: 'sagDondur' }; if (ESKI[window.hnlAyar.fare]) window.hnlAyar.fare = ESKI[window.hnlAyar.fare]; }   // eski profil adları
@@ -5005,7 +5228,7 @@ $('ayarlar').onclick = e => { if (e.target.id === 'ayarlar') $('ayarlar').classL
 document.querySelectorAll('#ayarlar .ayAnah').forEach(b => b.onclick = e => {
   e.preventDefault(); const k = b.dataset.ayar;
   if (k === 'kenar') { if (D.tur === 'dxf') return bildir('DXF\'te kenar çizgisi ayarı yok.'); $('mKenar').click(); }
-  else { window.hnlAyar[k] = !window.hnlAyar[k]; ayarKaydet(); if (window.parcaTest && window.parcaTest.skCiz && window.parcaTest.S && window.parcaTest.S.M) try { window.parcaTest.skCiz(); } catch (er) {} }
+  else { window.hnlAyar[k] = !window.hnlAyar[k]; ayarKaydet(); if (k === 'eop' && window.telGorunurluk) telGorunurluk(); if (window.parcaTest && window.parcaTest.skCiz && window.parcaTest.S && window.parcaTest.S.M) try { window.parcaTest.skCiz(); } catch (er) {} }
   ayarlarYaz();
 });
 document.querySelectorAll('#ayIzdusum button').forEach(b => b.onclick = e => {
@@ -5141,6 +5364,11 @@ $('mKenar').onclick = () => {
   if (D.kenar) kenarlariHazirla();
   kenarGrup.children.forEach(e => e.visible = D.kenar); model.children.forEach(o => { if (o.userData.kenar) o.userData.kenar.visible = D.kenar && o.visible; });
   ciz();
+};
+$('mEop').onclick = () => {
+  menuKapat();
+  if (!telGrup.children.length) { bildir('Bu dosyada EOP / tel eğri yok.', 2200); return; }
+  window.hnlAyar.eop = window.hnlAyar.eop === false; ayarKaydet(); telGorunurluk(); bildir(window.hnlAyar.eop ? 'EOP çizgileri açık' : 'EOP çizgileri gizli', 1400);
 };
 $('mKalite').onclick = () => {
   const s = ['hizli', 'normal', 'hassas']; D.kalite = s[(s.indexOf(D.kalite) + 1) % 3]; kaliteYaz(); try { localStorage.setItem('hnlKalite', D.kalite); } catch (_) {}
@@ -18516,6 +18744,7 @@ $('camIc').addEventListener('click', e => {
     vekil('Kesit', 'Kesit: modeli bir düzlemle kes, içini gör', 'M4 8l8-4 8 4v8l-8 4-8-4zM2 12h20', 'mKesit'),
     vekil('Kütle', 'Kütle özellikleri: ağırlık, hacim, ağırlık merkezi', 'M6 20h12l-2-11H8zM9.5 9a2.5 2.5 0 1 1 5 0', 'mKutle'),
     vekil('Kenar', 'Kenar çizgileri aç / kapat', IK.kafes, 'mKenar'),
+    vekil('EOP', 'EOP: parça kenarı / trim tel eğrileri göster · gizle', 'M3 18c3-9 6-12 9-6s6 3 9-6M3 18h.01M21 6h.01', 'mEop'),
     vekil('Resim', 'Görüntüyü kaydet (PNG)', IK.resim, 'mPng'),
     vekil('Düzenle', 'Bu STEP\'i Tasarım\'da düzenle', IK.taslak, 'mDuzenle')
   ]);
