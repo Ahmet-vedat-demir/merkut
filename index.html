@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.2.94 (web)">
+<html lang="tr" data-surum="0.2.95 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -7884,7 +7884,7 @@ function gorunum(M, D, x) {
 function tumArtik(M, D, x, kisitlar, ek) {
   const G = gorunum(M, D, x); const r = [];
   for (const k of kisitlar) artiklar(M, k, G, r);
-  for (const o of M.e) if (o.t === 'A') { const c = G.P(o.c), a = G.P(o.a), b = G.P(o.b); r.push(Math.hypot(b[0] - c[0], b[1] - c[1]) - Math.hypot(a[0] - c[0], a[1] - c[1])); }
+  for (const o of M.e) if (o.t === 'A' && !o.dis) { const c = G.P(o.c), a = G.P(o.a), b = G.P(o.b); r.push(Math.hypot(b[0] - c[0], b[1] - c[1]) - Math.hypot(a[0] - c[0], a[1] - c[1])); }
   if (ek) ek(G, r);
   return r;
 }
@@ -7917,9 +7917,10 @@ function coz(M, opt = {}) {
   const D = degiskenler(M, opt.donmus); const x = Float64Array.from(D.V); const K = M.k;
   if (!x.length) return { ok: true, artik: 0 };
   let r = tumArtik(M, D, x, K, opt.ek); let f = norm2(r); let lam = opt.lam || 1e-3;
-  const maxIt = opt.maxIt || 80;
+  const maxIt = opt.maxIt || 80; let sabitSatir = null;
   for (let it = 0; it < maxIt && f > 1e-20; it++) {
     const J = jacobian(M, D, x, K, opt.ek, r); const n = x.length, m = r.length;
+    if (!sabitSatir) { sabitSatir = new Uint8Array(m); for (let i = 0; i < m; i++) { let z = 1; const Ji = J[i]; for (let a = 0; a < n; a++) if (Ji[a]) { z = 0; break; } sabitSatir[i] = z; } }
     const A = Array.from({ length: n }, () => new Float64Array(n)); const g = new Float64Array(n);
     for (let i = 0; i < m; i++) { const Ji = J[i]; const ri = r[i]; for (let a = 0; a < n; a++) { const v = Ji[a]; if (!v) continue; g[a] += v * ri; for (let b2 = a; b2 < n; b2++) A[a][b2] += v * Ji[b2]; } }
     for (let a = 0; a < n; a++) for (let b2 = 0; b2 < a; b2++) A[a][b2] = A[b2][a];
@@ -7934,7 +7935,9 @@ function coz(M, opt = {}) {
     }
     if (!kabul) break;
   }
-  const hard = Math.sqrt(norm2(tumArtik(M, D, x, K, null)));
+  // yalnız sabit geometriye (katıdan gelen referanslar) bağlı satırlar kullanıcının çizimini engellemez
+  const rs = tumArtik(M, D, x, K, null); if (sabitSatir && sabitSatir.length >= rs.length) for (let i = 0; i < rs.length; i++) if (sabitSatir[i]) rs[i] = 0;
+  const hard = Math.sqrt(norm2(rs));
   const ok = hard < 1e-6;
   if (ok || opt.zorla) {
     for (const p of M.n) { const i = D.ix.get(p.id); if (i != null) { p.x = x[i]; p.y = x[i + 1]; } }
@@ -8084,12 +8087,21 @@ function disReferanslar(f) {
   const kendiMi = o => { if (o.t === 'L') { const u = anah(o.a2), v = anah(o.b2); return kendi.has(u < v ? u + v : v + u); } if (o.t === 'C') return kendi.has('C' + anah(o.c2) + Math.round(o.r / tol)); return kendi.has('A' + anah(o.c2) + anah(o.a2) + anah(o.b2)); };
   const goruldu = new Set(); const yeniE = [];
   const ekle = (o, key) => { if (goruldu.has(key)) return; goruldu.add(key); const e = SKM.ogeEkle(M, Object.assign(o, { y: true, dis: true })); yeniE.push(e); };
-  for (const { q, tip } of kaynak) {
+  // çember uydurma: kapalıysa 1/3–2/3 noktaları, açıksa uçlar + orta (uçlar çemberin tam üstünde kalır)
+  const cemberUydur = (q, kapali) => {
+    const a = q[0], m1 = q[Math.floor(q.length / 3)], m2 = q[Math.floor(2 * q.length / 3)], mid = q[Math.floor(q.length / 2)], b = q[q.length - 1];
+    const [p1, p2, p3] = kapali ? [a, m1, m2] : [a, mid, b];
+    const c3 = cevrel(new THREE.Vector3(p1[0], p1[1], 0), new THREE.Vector3(p2[0], p2[1], 0), new THREE.Vector3(p3[0], p3[1], 0)); if (!c3 || !isFinite(c3.R)) return null;
+    return { c: [c3.merkez.x, c3.merkez.y], R: c3.R };
+  };
+  for (const { q, tip: tip0 } of kaynak) {
     const a = q[0], b = q[q.length - 1]; const kapali = Math.hypot(a[0] - b[0], a[1] - b[1]) < tol * 10;
+    // hazır veride daireler çoğu zaman "diğer eğri" olarak gelir: noktalar bir çember üstündeyse yay/daire say (merkezi yakalanır)
+    let tip = tip0;
+    if (tip === 2 && q.length >= 5) { const u = cemberUydur(q, kapali); if (u && u.R < cap * 5) { let sap = 0; for (const t of q) sap = Math.max(sap, Math.abs(Math.hypot(t[0] - u.c[0], t[1] - u.c[1]) - u.R)); if (sap < Math.max(2e-3, u.R * 2e-3)) tip = 1; } }
     if (tip === 1 && q.length >= 3) {
-      const m1 = q[Math.floor(q.length / 3)], m2 = q[Math.floor(2 * q.length / 3)];
-      const c3 = cevrel(new THREE.Vector3(a[0], a[1], 0), new THREE.Vector3(m1[0], m1[1], 0), new THREE.Vector3(m2[0], m2[1], 0)); if (!c3) continue;
-      const c = [c3.merkez.x, c3.merkez.y], R = c3.R;
+      const cu = cemberUydur(q, kapali); if (!cu) continue;
+      const c = cu.c, R = cu.R;
       if (kapali) { if (kendiMi({ t: 'C', c2: c, r: R })) continue; ekle({ t: 'C', c: nk(c), r: R }, `C${anah(c)}|${Math.round(R / tol)}`); continue; }
       const an = v => Math.atan2(v[1] - c[1], v[0] - c[0]); const mid = q[Math.floor(q.length / 2)];
       const ccw = (s, e, m) => { const t = v => ((v - s) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); return t(m) < t(e); };
@@ -8661,7 +8673,11 @@ function cizgiNoktasi(y, uzunluk, aci) {
   if (uzunluk) SKM.kisitEkle(S.M, { t: 'uzunluk', e1: e.id, v: uzunluk });
   if (aci != null && S.adim.cizgiler.length) { /* açı mutlak (X'e göre): yatay eksene göre açı kısıtı */ const u = SKM.olcuDegeri(S.M, { t: 'aci', e1: 'H', e2: e.id, s: 1, v: 0 }); SKM.kisitEkle(S.M, { t: 'aci', e1: 'H', e2: e.id, s: u < 0 ? -1 : 1, v: Math.abs(u) }); }
   else if (aci != null) { const u = SKM.olcuDegeri(S.M, { t: 'aci', e1: 'H', e2: e.id, s: 1, v: 0 }); SKM.kisitEkle(S.M, { t: 'aci', e1: 'H', e2: e.id, s: u < 0 ? -1 : 1, v: Math.abs(u) }); }
-  const r = coz(); if (!r.ok) { S.M = JSON.parse(S.geri.pop()); bildir('Bu nokta mevcut kısıtlarla çelişiyor.'); skCiz(); return; }
+  const r = coz(); if (!r.ok) {
+    S.M = JSON.parse(S.geri.pop());
+    // otomatik yakalama kısıtları (yatay/dikey, üzerinde) çelişiyorsa onlarsız dene: yardım engel olmasın
+    if ((y.hv || y.uzerinde) && !y.yalin) return cizgiNoktasi({ p: y.p, nokta: y.nokta, yalin: true }, uzunluk, aci);
+    bildir('Bu nokta mevcut kısıtlarla çelişiyor.'); skCiz(); return; }
   S.adim.cizgiler.push(e.id); const a = KONUM(onceki), b = KONUM(id); S.adim.sonAci = Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI * 1000) / 1000;
   if (id === S.adim.bas) { S.adim = null; bildir('Şekil kapandı.', 1500); }
   else S.adim.son = id;
@@ -8686,7 +8702,9 @@ function dortgenBitir(y, W, H) {
   const e = []; for (let i = 0; i < 4; i++) e.push(yeniCizgi(ids[i], ids[(i + 1) % 4], i % 2 ? 'dikey' : 'yatay'));
   if (merkezli) { const d1 = SKM.ogeEkle(S.M, { t: 'L', a: ids[0], b: ids[2], y: true }), d2 = SKM.ogeEkle(S.M, { t: 'L', a: ids[1], b: ids[3], y: true }); SKM.kisitEkle(S.M, { t: 'orta', p1: S.adim.p, e1: d1.id }); SKM.kisitEkle(S.M, { t: 'orta', p1: S.adim.p, e1: d2.id }); }
   if (W) SKM.kisitEkle(S.M, { t: 'uzunluk', e1: e[0].id, v: W }); if (H) SKM.kisitEkle(S.M, { t: 'uzunluk', e1: e[1].id, v: H });
-  const r = coz(); if (!r.ok) { S.M = JSON.parse(S.geri.pop()); bildir('Bu dikdörtgen mevcut kısıtlarla çelişiyor.'); }
+  const r = coz(); if (!r.ok) { S.M = JSON.parse(S.geri.pop());
+    if (y.uzerinde && !y.yalin) return dortgenBitir({ p: y.p, nokta: y.nokta, yalin: true }, W, H);
+    bildir('Bu dikdörtgen mevcut kısıtlarla çelişiyor.'); }
   S.adim = null; S.gecici = null; skCiz();
 }
 function daireBitir(y, D) {
@@ -9120,7 +9138,7 @@ try { tezgahAyarla(localStorage.getItem('hnlTezgah') || 'k'); } catch (e) { tezg
 window.parcaTest = { skCiz: () => skCiz(),
   skIptal: () => { if (S.adim) { if (S.arac === 'spline' || S.arac === 'cizgi') cizgiBitir(); else { S.adim = null; S.gecici = null; } } else if (S.sec.length) S.sec = []; else { const b = document.querySelector('#skAraclar button[data-arac=sec]'); if (b) b.click(); } sayiCubugu(); skCiz(); },
   skSil: () => { if (S.sec.some(id => id !== 'H' && id !== 'V' && id !== 'O')) kisitUygula('sil'); },
-  pdIptal: () => { kenarIptal(); formKapat(); }, SKM: SkModel, P, S, modelMetni, hesapla, motor, tegetZincir, tezgahAyarla, yuzeyEkle, get R3() { return R3; } };
+  pdIptal: () => { kenarIptal(); formKapat(); }, SKM: SkModel, P, S, sketchBaslat, skArac, cizgiNoktasi, cizgiBitir, modelMetni, hesapla, motor, tegetZincir, tezgahAyarla, yuzeyEkle, get R3() { return R3; } };
 })();
 </script>
 <script type="text/plain" id="clipperKod">/*******************************************************************************
