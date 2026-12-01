@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.2.95 (web)">
+<html lang="tr" data-surum="0.2.96 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -4490,7 +4490,7 @@ async function dosyaAc(f) {
     pdf3dKapat(); await window.balonPdfAc(f.name, t); return;
   }
   pdf3dKapat();
-  const tur = (uz === 'stp' || uz === 'step') ? 'step' : (uz === 'igs' || uz === 'iges') ? 'iges' : uz === 'dxf' ? 'dxf' : uz === 'hnlmsh' ? 'hnlmsh' : null;
+  const tur = (uz === 'stp' || uz === 'step') ? 'step' : (uz === 'igs' || uz === 'iges') ? 'iges' : uz === 'dxf' ? 'dxf' : uz === 'hnlmsh' ? 'hnlmsh' : uz === '3dxml' ? '3dxml' : null;
   if (!tur) { bildir('Desteklenen dosyalar: HNLMSH, STEP, STP, IGES, IGS, DXF, PDF (balonlama)', 3500); return; }
   yukleme('Dosya okunuyor…');
   try {
@@ -4500,6 +4500,7 @@ async function dosyaAc(f) {
     D.kaynak = tur === 'step' ? { ad: f.name, veri: tampon.slice() } : null;
     if (tur === 'dxf') await dxfYukle(tampon);
     else if (tur === 'hnlmsh') await hnlmshYukle(tampon);
+    else if (tur === '3dxml') await tdxmlYukle(tampon);
     else await stepYukle(tampon, tur, f.size);
     $('baslik').textContent = f.name;
     $('karsilama').style.display = 'none';
@@ -4876,6 +4877,194 @@ async function hnlmshYukle(tampon) {
   let ucgen = 0; parcaNesne.forEach(o => ucgen += o.geometry.index.count / 3);
   D.kenar = ucgen < 3e6; kenarYaz(); if (D.kenar) kenarlariHazirla();
   $('altBaslik').textContent = `${D.parcalar.length} parça · ${geolar.length} benzersiz · ${(ucgen / 1000).toFixed(0)}k üçgen`;
+}
+
+// ---------------------------------------------------------------- 3B XML (ZIP içinde ürün yapısı + üçgen ağı)
+// Manifest.xml → kök belge; Reference3D/Instance3D/ReferenceRep/InstanceRep ile ağaç; .3DRep belgelerinde üçgen ağı.
+// Yalnızca ağ (tessellated) temsiller okunur; kapalı ikili kesin geometri atlanır ve kullanıcıya söylenir.
+async function zipOku(t) {
+  const dv = new DataView(t.buffer, t.byteOffset, t.byteLength); const L = t.length;
+  let e = -1; for (let i = L - 22; i >= Math.max(0, L - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('Dosya bir ZIP arşivi değil ya da bozuk.');
+  let adet = dv.getUint16(e + 10, true), cdBoy = dv.getUint32(e + 12, true), cd = dv.getUint32(e + 16, true);
+  if (cd === 0xFFFFFFFF || adet === 0xFFFF) {   // ZIP64
+    const l = e - 20; if (l >= 0 && dv.getUint32(l, true) === 0x07064b50) { const z = Number(dv.getBigUint64(l + 8, true));
+      if (dv.getUint32(z, true) === 0x06064b50) { adet = Number(dv.getBigUint64(z + 32, true)); cd = Number(dv.getBigUint64(z + 48, true)); } } }
+  const girdi = new Map(); let p = cd; const td = new TextDecoder('utf-8');
+  for (let k = 0; k < adet && p + 46 <= L; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const yontem = dv.getUint16(p + 10, true); let csz = dv.getUint32(p + 20, true), usz = dv.getUint32(p + 24, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true); let lo = dv.getUint32(p + 42, true);
+    const ad = td.decode(t.subarray(p + 46, p + 46 + nl));
+    if (csz === 0xFFFFFFFF || usz === 0xFFFFFFFF || lo === 0xFFFFFFFF) { let q = p + 46 + nl; const son = q + xl;
+      while (q + 4 <= son) { const id = dv.getUint16(q, true), sz = dv.getUint16(q + 2, true); if (id === 1) { let r = q + 4;
+        if (usz === 0xFFFFFFFF) { usz = Number(dv.getBigUint64(r, true)); r += 8; } if (csz === 0xFFFFFFFF) { csz = Number(dv.getBigUint64(r, true)); r += 8; } if (lo === 0xFFFFFFFF) lo = Number(dv.getBigUint64(r, true)); } q += 4 + sz; } }
+    girdi.set(ad, { ad, yontem, csz, lo }); p += 46 + nl + xl + cl;
+  }
+  const cache = new Map();
+  async function bayt(ad) {
+    const g = girdi.get(ad); if (!g) return null; if (cache.has(ad)) return cache.get(ad);
+    const nl = dv.getUint16(g.lo + 26, true), xl = dv.getUint16(g.lo + 28, true); const ham = t.subarray(g.lo + 30 + nl + xl, g.lo + 30 + nl + xl + g.csz);
+    let v;
+    if (g.yontem === 0) v = ham;
+    else if (g.yontem === 8) { if (typeof DecompressionStream === 'undefined') throw new Error('Bu tarayıcı sıkıştırılmış arşivi açamıyor; tarayıcıyı güncelleyin.');
+      v = new Uint8Array(await new Response(new Blob([ham]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
+    else throw new Error('Desteklenmeyen sıkıştırma (' + g.yontem + '): ' + ad);
+    cache.set(ad, v); return v;
+  }
+  // ad eşleme: tam → yol sonu → büyük/küçük harf duyarsız
+  function bul(ad) {
+    if (!ad) return null; if (girdi.has(ad)) return ad;
+    const tab = ad.split(/[\\/]/).pop().toLowerCase();
+    for (const k of girdi.keys()) if (k.split(/[\\/]/).pop().toLowerCase() === tab) return k;
+    return null;
+  }
+  return { adlar: [...girdi.keys()], bayt, bul, birak: ad => cache.delete(ad) };
+}
+
+async function tdxmlYukle(tampon) {
+  yukleme('3B XML açılıyor…'); await new Promise(r => setTimeout(r, 20));
+  const td = new TextDecoder('utf-8');
+  let Z;
+  if (tampon[0] === 0x50 && tampon[1] === 0x4B) Z = await zipOku(tampon);
+  else { const tek = tampon; Z = { adlar: ['kok.3dxml'], bayt: async () => tek, bul: a => (a ? 'kok.3dxml' : null), birak: () => {} }; }   // düz XML
+  const xmlOku = async (ad) => { const b = await Z.bayt(ad); if (!b) return null; let i = 0; while (i < b.length && b[i] <= 32) i++; if (b[i] !== 0x3C && !(b[i] === 0xEF && b[i + 1] === 0xBB)) return { ikili: true };
+    const d = new DOMParser().parseFromString(td.decode(b), 'application/xml'); if (d.getElementsByTagName('parsererror').length) return { ikili: true }; return d; };
+  const etiket = (el, ad) => el.getElementsByTagNameNS('*', ad);
+  const cocukEl = (el, ad) => { for (const c of el.children) if (c.localName === ad) return c; return null; };
+  const cocuklarEl = (el, ad) => [...el.children].filter(c => c.localName === ad);
+  const metin = (el, ad) => { const c = cocukEl(el, ad); return c ? c.textContent.trim() : ''; };
+  const sayilar = s => { if (!s) return []; const p = s.trim().split(/[\s,;]+/); const o = new Array(p.length); let n = 0; for (const x of p) if (x) o[n++] = +x; o.length = n; return o; };
+  // kök belge
+  let kokAd = null;
+  const man = Z.bul('Manifest.xml');
+  if (man) { const m = await xmlOku(man); if (m && !m.ikili) { const r = etiket(m, 'Root')[0]; if (r) kokAd = Z.bul(r.textContent.trim()); } }
+  if (!kokAd) for (const a of Z.adlar) if (/\.3dxml$/i.test(a)) { const d = await xmlOku(a); if (d && !d.ikili && etiket(d, 'ProductStructure').length) { kokAd = a; break; } }
+  if (!kokAd) throw new Error('Arşivde ürün yapısı bulunamadı.');
+  // belgeleri tembel çözümle
+  const belgeler = new Map();
+  const urnAd = s => { s = (s || '').trim(); s = s.replace(/^urn:3DXML:/i, '').replace(/^(Reference|Representation):(ext|loc):/i, ''); return s; };
+  async function belge(ad) {
+    if (belgeler.has(ad)) return belgeler.get(ad);
+    const d = await xmlOku(ad); const B = { ad, ref: new Map(), ins: [], rep: new Map(), irep: [], kok: null };
+    belgeler.set(ad, B); if (!d || d.ikili) return B;
+    const ps = etiket(d, 'ProductStructure')[0]; if (ps) B.kok = ps.getAttribute('root');
+    const ad_ = el => el.getAttribute('name') || metin(el, 'PLM_ExternalID') || metin(el, 'V_Name') || '';
+    for (const el of etiket(d, 'Reference3D')) B.ref.set(el.getAttribute('id'), { ad: ad_(el) });
+    for (const el of etiket(d, 'Instance3D')) B.ins.push({ id: el.getAttribute('id'), ad: ad_(el), ust: metin(el, 'IsAggregatedBy'), alt: metin(el, 'IsInstanceOf'), m: sayilar(metin(el, 'RelativeMatrix')) });
+    for (const el of etiket(d, 'ReferenceRep')) B.rep.set(el.getAttribute('id'), { ad: ad_(el), dosya: el.getAttribute('associatedFile'), bicim: (el.getAttribute('format') || '').toUpperCase() });
+    for (const el of etiket(d, 'InstanceRep')) B.irep.push({ ust: metin(el, 'IsAggregatedBy'), alt: metin(el, 'IsInstanceOf') });
+    return B;
+  }
+  // "5", "#5", "urn:3DXML:X.3dxml#5" → [belge, id]
+  async function coz(bel, s) {
+    s = (s || '').trim(); const k = s.lastIndexOf('#');
+    if (k > 0) { const dosya = Z.bul(urnAd(s.slice(0, k))); return [dosya ? await belge(dosya) : bel, s.slice(k + 1)]; }
+    return [bel, s.replace(/^#/, '')];
+  }
+  // 3DRep → paylaşılan geometri (yüz aralıkları ve renkler ile)
+  const repGeo = new Map(); let ikiliRep = 0, bosRep = 0;
+  async function geometri(dosyaUrn) {
+    const ad = Z.bul(urnAd(dosyaUrn)); if (!ad) { bosRep++; return null; }
+    if (repGeo.has(ad)) return repGeo.get(ad);
+    const d = await xmlOku(ad); Z.birak(ad);
+    if (!d || d.ikili) { ikiliRep++; repGeo.set(ad, null); return null; }
+    const pos = [], nor = [], idx = [], yuz = [], yr = [], tel = []; let renkVar = false, norTam = true;
+    const renkOku = el => { const sa = cocukEl(el, 'SurfaceAttributes'); const c = sa && cocukEl(sa, 'Color'); if (!c) return null; return [+c.getAttribute('red'), +c.getAttribute('green'), +c.getAttribute('blue')]; };
+    for (const rep of etiket(d, 'Rep')) {
+      const vb = cocukEl(rep, 'VertexBuffer'); if (!vb) continue;
+      const P = sayilar(metin(vb, 'Positions')); if (P.length < 9 && !cocukEl(rep, 'Edges')) continue;
+      const taban = pos.length / 3; for (let i = 0; i + 2 < P.length; i += 3) pos.push(P[i], P[i + 1], P[i + 2]);
+      const N = sayilar(metin(vb, 'Normals')); if (N.length >= P.length - P.length % 3) for (let i = 0; i + 2 < P.length; i += 3) nor.push(N[i], N[i + 1], N[i + 2]); else norTam = false;
+      const nv = Math.floor(P.length / 3); const repRenk = renkOku(rep);
+      const fs = cocukEl(rep, 'Faces');
+      if (fs) for (const f of cocuklarEl(fs, 'Face')) {
+        const bas = idx.length / 3; const ekle = (a, b, c) => { if (a < nv && b < nv && c < nv && a !== b && b !== c && a !== c) idx.push(taban + a, taban + b, taban + c); };
+        const tr = sayilar(f.getAttribute('triangles')); for (let i = 0; i + 2 < tr.length; i += 3) ekle(tr[i], tr[i + 1], tr[i + 2]);
+        const st = f.getAttribute('strips'); if (st) for (const s of st.split(',')) { const q = sayilar(s); for (let i = 0; i + 2 < q.length; i++) (i & 1) ? ekle(q[i + 1], q[i], q[i + 2]) : ekle(q[i], q[i + 1], q[i + 2]); }
+        const fn = f.getAttribute('fans'); if (fn) for (const s of fn.split(',')) { const q = sayilar(s); for (let i = 1; i + 1 < q.length; i++) ekle(q[0], q[i], q[i + 1]); }
+        const son = idx.length / 3 - 1; if (son < bas) continue;
+        yuz.push(bas, son); const r = renkOku(f) || repRenk; if (r) { renkVar = true; yr.push(r[0], r[1], r[2]); } else yr.push(-1, -1, -1);
+      }
+      // yüzü olmayan temsildeki çizgiler (tel eğriler)
+      if (!fs) { const ed = cocukEl(rep, 'Edges'); if (ed) for (const pl of etiket(ed, 'Polyline')) { const v = sayilar(pl.getAttribute('vertices')); for (let i = 0; i + 5 < v.length; i += 3) tel.push(v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5]); } }
+    }
+    let g = null;
+    if (idx.length) {
+      const geo = new THREE.BufferGeometry(); const p32 = new Float32Array(pos);
+      geo.setAttribute('position', new THREE.BufferAttribute(p32, 3));
+      geo.setIndex(new THREE.BufferAttribute(p32.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
+      if (norTam && nor.length === pos.length) geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3)); else geo.computeVertexNormals();
+      geo.computeBoundingBox(); geo.computeBoundingSphere();
+      g = { geo, yuz: new Int32Array(yuz) };
+      if (renkVar) { const SRGB = THREE.SRGBColorSpace; const renk = new Float32Array(p32.length).fill(-1); const ix = geo.index.array;
+        for (let f = 0; f < yuz.length / 2; f++) { if (yr[3 * f] < 0) continue; const c = new THREE.Color().setRGB(yr[3 * f], yr[3 * f + 1], yr[3 * f + 2], SRGB);
+          for (let t = yuz[2 * f]; t <= yuz[2 * f + 1]; t++) for (let k = 0; k < 3; k++) { const v = ix[3 * t + k] * 3; renk[v] = c.r; renk[v + 1] = c.g; renk[v + 2] = c.b; } }
+        geo.userData.yuzRenk = renk; }
+    }
+    if (tel.length) { g = g || {}; g.tel = new Float32Array(tel); }
+    if (!g) bosRep++;
+    repGeo.set(ad, g); return g;
+  }
+  // ağaç
+  const SRGB = THREE.SRGBColorSpace; const PALET = [0x9FB6CD, 0xC9A66B, 0x8DBA8D, 0xB79FCB, 0xD08F7A, 0x7FB3B3, 0xC2C27A, 0xA7A7A7];
+  let parcaSay = 0, dugumSay = 0; const vertexCache = new Map();
+  const matris = m => { const M = new THREE.Matrix4(); if (m && m.length >= 12) M.set(m[0], m[3], m[6], m[9], m[1], m[4], m[7], m[10], m[2], m[5], m[8], m[11], 0, 0, 0, 1); return M; };
+  const telBirikim = [];
+  async function kur(bel, refId, ad, M, ust, derin, yol) {
+    const d = { ad: ad || 'Montaj', cocuklar: [], parcalar: [], ust };
+    if (derin > 60 || yol.has(bel.ad + '#' + refId)) return d; const yol2 = new Set(yol); yol2.add(bel.ad + '#' + refId);
+    if (++dugumSay % 200 === 0) { yukleme(`3B XML: ${dugumSay} düğüm, ${parcaSay} parça…`); await new Promise(r => setTimeout(r, 0)); }
+    // bu referansa bağlı temsiller → parça
+    const repler = bel.irep.filter(x => x.ust === refId);
+    let j = 0;
+    for (const ir of repler) {
+      const [rb, rid] = await coz(bel, ir.alt); const rep = rb.rep.get(rid); if (!rep || !rep.dosya) continue;
+      const G = await geometri(rep.dosya); if (!G) continue;
+      if (G.tel) { const t = G.tel, o = new Float32Array(t.length); const v = new THREE.Vector3();
+        for (let i = 0; i < t.length; i += 3) { v.set(t[i], t[i + 1], t[i + 2]).applyMatrix4(M); o[i] = v.x; o[i + 1] = v.y; o[i + 2] = v.z; }
+        if (!d.tel) d.tel = telNesne(o, d); else telBirikim.push([d, o]); }
+      if (!G.geo) continue;
+      const varsayilan = new THREE.Color().setHex(PALET[parcaSay % PALET.length], SRGB);
+      let geo = G.geo, mat;
+      if (geo.userData.yuzRenk) {
+        const anahtar = rep.dosya + ':' + varsayilan.getHex();
+        if (!vertexCache.has(anahtar)) { const g2 = geo.clone(); const yr = geo.userData.yuzRenk; const r = new Float32Array(yr.length);
+          for (let v = 0; v < r.length; v += 3) { if (yr[v] < 0) { r[v] = varsayilan.r; r[v + 1] = varsayilan.g; r[v + 2] = varsayilan.b; } else { r[v] = yr[v]; r[v + 1] = yr[v + 1]; r[v + 2] = yr[v + 2]; } }
+          g2.setAttribute('color', new THREE.BufferAttribute(r, 3)); vertexCache.set(anahtar, g2); }
+        geo = vertexCache.get(anahtar); mat = malzemeVertex;
+      } else mat = malzeme(varsayilan.getHex());
+      const o = new THREE.Mesh(geo, mat); o.matrixAutoUpdate = false; o.matrix.copy(M);
+      o.userData = { yuz: G.yuz, temel: mat, renk: varsayilan }; model.add(o);
+      const pAd = repler.length > 1 ? `${d.ad} (${++j})` : d.ad;
+      d.parcalar.push(parcaOlustur(pAd, [o], d)); parcaSay++;
+    }
+    // alt örnekler
+    for (const ins of bel.ins.filter(x => x.ust === refId)) {
+      const [cb, cid] = await coz(bel, ins.alt); const r = cb.ref.get(cid);
+      d.cocuklar.push(await kur(cb, cid, ins.ad || (r && r.ad) || cid, M.clone().multiply(matris(ins.m)), d, derin + 1, yol2));
+    }
+    return d;
+  }
+  const kb = await belge(kokAd);
+  let kokId = kb.kok;
+  if (!kokId || !kb.ref.has(kokId)) { const alt = new Set(); for (const i of kb.ins) { const s = i.alt; alt.add(s.slice(s.lastIndexOf('#') + 1)); } kokId = [...kb.ref.keys()].find(k => !alt.has(k)) || [...kb.ref.keys()][0]; }
+  if (!kokId) throw new Error('Ürün yapısında kök bulunamadı.');
+  let kok = await kur(kb, kokId, (kb.ref.get(kokId) || {}).ad || D.ad, new THREE.Matrix4(), null, 0, new Set());
+  // aynı düğümde birden çok tel temsili: birleştir
+  for (const [d, o] of telBirikim) { const g = d.tel.geometry; const a = g.attributes.position.array; const b = new Float32Array(a.length + o.length); b.set(a); b.set(o, a.length); g.setAttribute('position', new THREE.BufferAttribute(b, 3)); g.computeBoundingBox(); g.computeBoundingSphere(); }
+  model.updateMatrixWorld(true);
+  if (!D.parcalar.length && !telGrup.children.length) {
+    if (ikiliRep) throw new Error('Bu 3B XML yalnızca kesin (ikili) geometri içeriyor; okunamadı. Dışa aktarırken "ağ / tessellated" seçeneğiyle kaydedin.');
+    throw new Error('Bu 3B XML içinde gösterilebilir geometri bulunamadı.');
+  }
+  while (kok.cocuklar.length === 1 && !kok.parcalar.length && !kok.tel) { const c = kok.cocuklar[0]; c.ust = null; kok = c; }
+  D.agacKok = kok;
+  let ucgen = 0; for (const o of model.children) if (o.geometry && o.geometry.index) ucgen += o.geometry.index.count / 3;
+  D.kenar = ucgen < 3e6; kenarYaz(); if (D.kenar) kenarlariHazirla();
+  if (telGrup.children.length) telGorunurluk(true);
+  $('altBaslik').textContent = `${D.parcalar.length} parça · ${(ucgen / 1000).toFixed(0)}k üçgen` + (telGrup.children.length ? ` · EOP ${telGrup.children.length}` : '');
+  if (ikiliRep) setTimeout(() => bildir(`${ikiliRep} temsil kesin (ikili) geometri olduğu için atlandı.`, 4500), 400);
 }
 
 // ---------------------------------------------------------------- DXF
