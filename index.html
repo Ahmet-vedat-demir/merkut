@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.2.97 (web)">
+<html lang="tr" data-surum="0.2.98 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -69,6 +69,7 @@ body.masaustu .gkEv{width:26px;height:26px;left:-34px;bottom:0}
 /* Karşılama */
 #p3Bar{position:fixed;top:calc(var(--ust) + 8px);left:50%;transform:translateX(-50%);z-index:9;display:none;align-items:center;gap:4px;background:rgba(13,29,51,.92);border:1px solid var(--kenar);border-radius:12px;padding:3px 6px;box-shadow:0 4px 16px rgba(0,0,0,.35)}
 #p3Bar.acik{display:flex}
+#p3Bar.stepPmi #p3Onceki,#p3Bar.stepPmi #p3Sonraki,#p3Bar.stepPmi #p3Sayfa,#p3Bar.stepPmi #p3Balon{display:none}
 #p3Bar .ib{width:36px;height:36px}
 #p3Sayfa{font-size:13px;font-weight:600;min-width:96px;text-align:center;white-space:nowrap}
 /* CAM (2.5D frezeleme) */
@@ -2839,10 +2840,17 @@ function stepAgacCikar(metin) {
   const re = /#(\d+)\s*=\s*([^;]*);/g;
   // tel eğri (EOP) varsa tüm varlıkların konumu tutulur: eğri geometrisi gerektiğinde tembel okunur
   const TEL_VAR = /WIREFRAME_SHAPE_REPRESENTATION|GEOMETRIC_CURVE_SET|WIREFRAME_MODEL|GEOMETRIC_SET\s*\(/i.test(text);
-  let telOfs = new Uint32Array(TEL_VAR ? 4096 : 0);
+  // PMI (ölçü / GD&T / datum / notlar) varsa onların kimlikleri de toplanır
+  const PMI_VAR = /DIMENSIONAL_SIZE|DIMENSIONAL_LOCATION|ANGULAR_SIZE|GEOMETRIC_TOLERANCE|[A-Z]_TOLERANCE\s*\(|DATUM_FEATURE|DRAUGHTING_CALLOUT|ANNOTATION_[A-Z_]*OCCURRENCE/.test(text);
+  const PMI_TIP = /^(DRAUGHTING_MODEL_ITEM_ASSOCIATION|GEOMETRIC_ITEM_SPECIFIC_USAGE|SHAPE_ASPECT_RELATIONSHIP|DIMENSIONAL_CHARACTERISTIC_REPRESENTATION|PLUS_MINUS_TOLERANCE|TOLERANCE_ZONE|DRAUGHTING_CALLOUT|[A-Z_]*ANNOTATION[A-Z_]*OCCURRENCE|DIMENSIONAL_SIZE|DIMENSIONAL_LOCATION|ANGULAR_SIZE|ANGULAR_LOCATION|DIMENSIONAL_SIZE_WITH_PATH|DIMENSIONAL_LOCATION_WITH_PATH|DIRECTED_DIMENSIONAL_LOCATION|DATUM_FEATURE|DATUM_TARGET|PLACED_DATUM_TARGET_FEATURE|[A-Z_]+_TOLERANCE)$/;
+  const pmiIds = [];
+  let telOfs = new Uint32Array(TEL_VAR || PMI_VAR ? 4096 : 0);
   let m;
   while ((m = re.exec(text)) !== null) {
-    if (TEL_VAR) { const id = +m[1]; if (id < 6e7) { if (id >= telOfs.length) { let n = telOfs.length; while (n <= id) n *= 2; const y = new Uint32Array(n); y.set(telOfs); telOfs = y; } telOfs[id] = m.index + 1; } }
+    if (PMI_VAR) { const g = m[2]; let i = 0; while (i < g.length && g.charCodeAt(i) <= 32) i++;
+      if (g[i] === '(') { if (/GEOMETRIC_TOLERANCE\s*\(|ANNOTATION_[A-Z_]*OCCURRENCE\s*\(|DIMENSIONAL_SIZE\s*\(|DIMENSIONAL_LOCATION\s*\(|ANGULAR_SIZE\s*\(|ANGULAR_LOCATION\s*\(/.test(g)) pmiIds.push(m[1]); }
+      else { const p = g.indexOf('('); if (p > 0 && PMI_TIP.test(g.slice(i, p).trim().toUpperCase())) pmiIds.push(m[1]); } }
+    if (TEL_VAR || PMI_VAR) { const id = +m[1]; if (id < 6e7) { if (id >= telOfs.length) { let n = telOfs.length; while (n <= id) n *= 2; const y = new Uint32Array(n); y.set(telOfs); telOfs = y; } telOfs[id] = m.index + 1; } }
     let govde = m[2];
     let tip;
     const bas = govde.trimStart();
@@ -2943,11 +2951,11 @@ function stepAgacCikar(metin) {
   // ---------------------------------------------------------------- TEL KAFES (EOP: parça kenarı eğrileri)
   // Yüzey ağı motoru yalnızca yüzleri üçgenler; tel eğriler (GEOMETRIC_CURVE_SET, tel kafes temsilleri, EDGE_CURVE kümeleri)
   // burada STEP metninden okunur, çizgiye çevrilir ve montaj konumlarıyla dünyaya taşınır. Gövde sayımına hiç dokunmaz.
-  const telVar = TEL_VAR;
+  const telVar = TEL_VAR || PMI_VAR;
   const telOnbellek = new Map();
   let telBirim = 1, telAci = 1;
   if (telVar) {
-    const varlik = k => { const i = text.indexOf(k); if (i < 0) return null; const a = text.lastIndexOf('#', i), b = text.indexOf(';', i); return a < 0 || b < 0 ? null : [0, text.slice(a, b)]; };
+    const varlik = k => { const i = text.indexOf(k); if (i < 0) return null; const a = text.lastIndexOf(';', i) + 1, b = text.indexOf(';', i); return b < 0 ? null : [0, text.slice(a, b)]; };
     const lu = varlik('LENGTH_UNIT');
     if (lu) { const s = lu[1].toUpperCase();
       if (/INCH/.test(s)) telBirim = 25.4; else if (/FOOT/.test(s)) telBirim = 304.8;
@@ -3076,6 +3084,8 @@ function stepAgacCikar(metin) {
     if (t === 'GEOMETRIC_CURVE_SET' || t === 'GEOMETRIC_SET') { for (const v of (e.a[1] || [])) if (v && v.r) ogeTel(v.r, M, out, derin + 1); return; }
     if (t === 'EDGE_BASED_WIREFRAME_MODEL' || t === 'SHELL_BASED_WIREFRAME_MODEL' || t === 'CONNECTED_EDGE_SET' || t === 'WIRE_SHELL' || t === 'EDGE_LOOP' || t === 'PATH') { for (const v of (e.a[1] || [])) if (v && v.r) ogeTel(v.r, M, out, derin + 1); return; }
     if (t === 'ORIENTED_EDGE') { if (e.a[3] && e.a[3].r) ogeTel(e.a[3].r, M, out, derin + 1); return; }
+    if (t === 'ADVANCED_FACE' || t === 'FACE_SURFACE') { for (const v of (e.a[1] || [])) if (v && v.r) ogeTel(v.r, M, out, derin + 1); return; }
+    if (t === 'FACE_OUTER_BOUND' || t === 'FACE_BOUND') { if (e.a[1] && e.a[1].r) ogeTel(e.a[1].r, M, out, derin + 1); return; }
     if (t === 'EDGE_CURVE') { const b = egri(R_(e.a[3])); if (!b) return; const v1 = al(R_(e.a[1])), v2 = al(R_(e.a[2]));
       const p1 = v1 && nokta(R_(v1.a[1])), p2 = v2 && nokta(R_(v2.a[1]));
       let c = b; if (p1 && p2 && (b.ters || b.poli) && !(R_(e.a[1]) === R_(e.a[2]) && b.per)) c = kirp(b, [{ r: R_(v1.a[1]) }], [{ r: R_(v2.a[1]) }], !(e.a[4] && e.a[4].e === 'F'));
@@ -3118,6 +3128,174 @@ function stepAgacCikar(metin) {
     return o; }
   let telToplam = 0;
 
+  // ---------------------------------------------------------------- PMI (AP242: ölçü, GD&T, datum; grafik + anlamsal)
+  // Anlamsal kayıt (DIMENSIONAL_SIZE, *_TOLERANCE, DATUM_FEATURE…) değerleri ve bağlı yüzeyleri verir; grafik kayıt
+  // (DRAUGHTING_CALLOUT → tessellated / eğri) ekrandaki çerçeve ve yazıları. İkisi DRAUGHTING_MODEL_ITEM_ASSOCIATION ile bağlanır.
+  const pmiPd = new Map();   // pdId → [öğe (parça yerel koordinatında)]
+  if (PMI_VAR && pmiIds.length) try {
+    const tipOf = id => { const e = al(id); if (!e) return ''; return e.tip; };
+    const ADLAR = id => { const e = al(id); return e && e.a && e.a[0] && e.a[0].s != null ? coz(e.a[0].s) : (e && e.tip === 'COMPLEX' && e.p.REPRESENTATION_ITEM && e.p.REPRESENTATION_ITEM[0] ? coz(e.p.REPRESENTATION_ITEM[0].s || '') : ''); };
+    // indeksler
+    const dmia = new Map(), gisu = new Map(), sar = new Map(), dcr = new Map(), pmt = new Map(), zon = new Map(), callIc = new Set();
+    const anlamsal = [], calloutlar = [], annotasyon = [];
+    const ekle = (m, k, v) => { if (k == null) return; k = String(k); if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+    for (const id of pmiIds) {
+      const e = al(id); if (!e) continue; const t = e.tip, a = e.a || [];
+      if (t === 'DRAUGHTING_MODEL_ITEM_ASSOCIATION') ekle(dmia, R_(a[2]), R_(a[4]));
+      else if (t === 'GEOMETRIC_ITEM_SPECIFIC_USAGE') ekle(gisu, R_(a[2]), R_(a[4]));
+      else if (t === 'SHAPE_ASPECT_RELATIONSHIP') ekle(sar, R_(a[2]), R_(a[3]));
+      else if (t === 'DIMENSIONAL_CHARACTERISTIC_REPRESENTATION') dcr.set(String(R_(a[0])), R_(a[1]));
+      else if (t === 'PLUS_MINUS_TOLERANCE') pmt.set(String(R_(a[1])), R_(a[0]));
+      else if (t === 'TOLERANCE_ZONE') { const f = al(R_(a[5])); const fa = f && f.a && f.a[0] && f.a[0].s ? f.a[0].s.toLowerCase() : ''; for (const v of (a[4] || [])) if (v && v.r) zon.set(String(v.r), /spher/.test(fa) ? 'SØ' : /cylind|circular/.test(fa) ? 'Ø' : ''); }
+      else if (t === 'DRAUGHTING_CALLOUT') { calloutlar.push(id); for (const v of (a[1] || [])) if (v && v.r) callIc.add(String(v.r)); }
+      else if (/OCCURRENCE$/.test(t) && /ANNOTATION/.test(t)) annotasyon.push(id);
+      else if (t === 'COMPLEX' && (e.p.ANNOTATION_OCCURRENCE || e.p.ANNOTATION_CURVE_OCCURRENCE || e.p.TESSELLATED_ANNOTATION_OCCURRENCE)) annotasyon.push(id);
+      else if (/^(DIMENSIONAL_SIZE|DIMENSIONAL_LOCATION|ANGULAR_SIZE|ANGULAR_LOCATION|DIMENSIONAL_SIZE_WITH_PATH|DIMENSIONAL_LOCATION_WITH_PATH|DIRECTED_DIMENSIONAL_LOCATION|DATUM_FEATURE|DATUM_TARGET|PLACED_DATUM_TARGET_FEATURE)$/.test(t)) anlamsal.push(id);
+      else if (/_TOLERANCE$/.test(t) && t !== 'PLUS_MINUS_TOLERANCE') anlamsal.push(id);
+      else if (t === 'COMPLEX' && e.p.GEOMETRIC_TOLERANCE) anlamsal.push(id);
+      else if (t === 'COMPLEX' && (e.p.DIMENSIONAL_SIZE || e.p.DIMENSIONAL_LOCATION || e.p.ANGULAR_SIZE || e.p.ANGULAR_LOCATION)) anlamsal.push(id);
+    }
+    // ölçü değeri (MEASURE_WITH_UNIT, karmaşık ölçü öğesi)
+    function olcu(id) {
+      const e = al(id); if (!e) return null; let mw = null, ad = '', q = null;
+      if (e.tip === 'COMPLEX') { mw = e.p.MEASURE_WITH_UNIT; ad = e.p.REPRESENTATION_ITEM && e.p.REPRESENTATION_ITEM[0] ? (e.p.REPRESENTATION_ITEM[0].s || '') : ''; q = e.p.QUALIFIED_REPRESENTATION_ITEM ? e.p.QUALIFIED_REPRESENTATION_ITEM[0] : null; }
+      else if (/MEASURE_WITH_UNIT$/.test(e.tip)) mw = e.a;
+      else if (e.tip === 'MEASURE_REPRESENTATION_ITEM') { ad = e.a[0] && e.a[0].s || ''; mw = e.a.slice(1); }
+      if (!mw) return null; const v0 = mw[0]; let v = typeof v0 === 'number' ? v0 : v0 && v0.v ? +v0.v[0] : NaN; if (!isFinite(v)) return null;
+      const aci = (v0 && v0.t && /ANGLE/.test(v0.t)) || /PLANE_ANGLE/.test(JSON.stringify(e.p ? Object.keys(e.p) : e.tip));
+      if (aci) v = v * telAci * 180 / Math.PI;
+      let ond = null; for (const r of (q || [])) { const qe = al(R_(r)); if (qe && qe.tip === 'VALUE_FORMAT_TYPE_QUALIFIER') { const mm = /NR2\s*\d+\.(\d+)/.exec(qe.a[0].s || ''); if (mm) ond = +mm[1]; } }
+      return { v, aci, ad: ad.toLowerCase(), ond };
+    }
+    const yaz = (v, ond) => { if (v == null || !isFinite(v)) return ''; if (ond != null && Math.abs(+v.toFixed(ond) - v) < 1e-9) return v.toFixed(ond); return (+v.toFixed(4)).toString(); };
+    // bağlı geometri: şekil yönü → (ilişkili yönler) → GISU → yüz / kenar
+    function iliskiTopla(saIds, out) {
+      const gor = new Set(); const kuyruk = saIds.filter(Boolean).map(String);
+      while (kuyruk.length) { const s = kuyruk.pop(); if (gor.has(s) || gor.size > 400) continue; gor.add(s);
+        for (const it of (gisu.get(s) || [])) if (it) ogeTel(it, M_BIR, out, 0);
+        for (const r of (sar.get(s) || [])) if (r) kuyruk.push(String(r)); }
+    }
+    const pdOf = saId => { const e = al(saId); if (!e) return null; const a = e.tip === 'COMPLEX' ? (e.p.SHAPE_ASPECT || []) : e.a || []; const os = R_(a[2]); const d = os && pds.get(String(os)); return d || null; };
+    // grafik: callout / annotasyon → çizgi parçaları, üçgenler, yazılar
+    function koordinat(id) { const e = al(id); if (!e || e.tip !== 'COORDINATES_LIST') return []; return (e.a[2] || []).map(p => [+p[0] || 0, +p[1] || 0, +p[2] || 0]); }
+    function tessIsle(tur, args, M, G) {
+      if (tur === 'TESSELLATED_GEOMETRIC_SET') { for (const v of (args.cocuk || [])) if (v && v.r) grafikOge(v.r, M, G, 1); return; }
+      const P = koordinat(args.koord); if (!P.length) return;
+      const pn = (args.pnindex || []).length ? args.pnindex.map(Number) : null; const nk = i => { const j = pn ? pn[i - 1] : i; return P[j - 1]; };
+      if (tur === 'TESSELLATED_CURVE_SET') { for (const s of (args.serit || [])) { for (let i = 0; i + 1 < s.length; i++) { const a = P[s[i] - 1], b = P[s[i + 1] - 1]; if (a && b) { const x = uygula(M, a), y = uygula(M, b); G.seg.push(x[0], x[1], x[2], y[0], y[1], y[2]); } } } return; }
+      const tri = (i, j, k) => { const a = nk(i), b = nk(j), c = nk(k); if (!a || !b || !c || i === j || j === k || i === k) return; for (const p of [a, b, c]) { const q = uygula(M, p); G.ucg.push(q[0], q[1], q[2]); } };
+      for (const t of (args.ucgen || [])) tri(t[0], t[1], t[2]);
+      for (const s of (args.serit || [])) for (let i = 0; i + 2 < s.length; i++) (i & 1) ? tri(s[i + 1], s[i], s[i + 2]) : tri(s[i], s[i + 1], s[i + 2]);
+      for (const f of (args.yelpaze || [])) for (let i = 1; i + 1 < f.length; i++) tri(f[0], f[i], f[i + 1]);
+    }
+    function grafikOge(id, M, G, d) {
+      if (d > 10) return; const e = al(id); if (!e) return; const a = e.a || [];
+      if (e.tip === 'COMPLEX') { const p = e.p; let M2 = M;
+        if (p.REPOSITIONED_TESSELLATED_ITEM) M2 = carp(M, eksenM(eksen(R_(p.REPOSITIONED_TESSELLATED_ITEM[0]))));
+        if (p.TESSELLATED_GEOMETRIC_SET) return tessIsle('TESSELLATED_GEOMETRIC_SET', { cocuk: p.TESSELLATED_GEOMETRIC_SET[0] }, M2, G);
+        if (p.TESSELLATED_CURVE_SET) return tessIsle('TESSELLATED_CURVE_SET', { koord: R_(p.TESSELLATED_CURVE_SET[0]), serit: p.TESSELLATED_CURVE_SET[1] }, M2, G);
+        if (p.COMPLEX_TRIANGULATED_SURFACE_SET) { const ts = p.TESSELLATED_SURFACE_SET || []; return tessIsle('C', { koord: R_(ts[0]), pnindex: p.COMPLEX_TRIANGULATED_SURFACE_SET[0], serit: p.COMPLEX_TRIANGULATED_SURFACE_SET[1], yelpaze: p.COMPLEX_TRIANGULATED_SURFACE_SET[2] }, M2, G); }
+        if (p.TRIANGULATED_SURFACE_SET) { const ts = p.TESSELLATED_SURFACE_SET || []; return tessIsle('T', { koord: R_(ts[0]), pnindex: p.TRIANGULATED_SURFACE_SET[0], ucgen: p.TRIANGULATED_SURFACE_SET[1] }, M2, G); }
+        if (p.STYLED_ITEM) { const si = p.STYLED_ITEM; for (let i = si.length - 1; i >= 0; i--) if (si[i] && si[i].r) return grafikOge(si[i].r, M, G, d + 1); return; }
+        return ogeTel(id, M, G.seg, 0);
+      }
+      switch (e.tip) {
+        case 'DRAUGHTING_CALLOUT': for (const v of (a[1] || [])) if (v && v.r) grafikOge(v.r, M, G, d + 1); return;
+        case 'TESSELLATED_GEOMETRIC_SET': return tessIsle(e.tip, { cocuk: a[1] }, M, G);
+        case 'TESSELLATED_CURVE_SET': return tessIsle(e.tip, { koord: R_(a[1]), serit: a[2] }, M, G);
+        case 'COMPLEX_TRIANGULATED_SURFACE_SET': return tessIsle('C', { koord: R_(a[1]), pnindex: a[4], serit: a[5], yelpaze: a[6] }, M, G);
+        case 'TRIANGULATED_SURFACE_SET': return tessIsle('T', { koord: R_(a[1]), pnindex: a[4], ucgen: a[5] }, M, G);
+        case 'ANNOTATION_FILL_AREA': for (const v of (a[1] || [])) if (v && v.r) ogeTel(v.r, M, G.seg, 0); return;
+        case 'TEXT_LITERAL': case 'TEXT_LITERAL_WITH_EXTENT': case 'TEXT_LITERAL_WITH_ASSOCIATED_CURVES': case 'TEXT_LITERAL_WITH_BLANKING_BOX': case 'TEXT_LITERAL_WITH_DELINEATION': {
+          const s = a[1] && a[1].s; if (s) { const ax = eksen(R_(a[2])); G.yazi.push({ metin: coz(s), p: uygula(M, ax.o) }); } return; }
+        case 'COMPOSITE_TEXT': case 'COMPOSITE_TEXT_WITH_EXTENT': case 'COMPOSITE_TEXT_WITH_ASSOCIATED_CURVES': for (const v of (a[1] || [])) if (v && v.r) grafikOge(v.r, M, G, d + 1); return;
+        case 'ANNOTATION_PLANE': return;
+      }
+      if (/OCCURRENCE$/.test(e.tip) || e.tip === 'STYLED_ITEM' || e.tip === 'OVER_RIDING_STYLED_ITEM') { if (a[2] && a[2].r) grafikOge(a[2].r, M, G, d + 1); return; }
+      ogeTel(id, M, G.seg, 0);
+    }
+    const yeniG = () => ({ seg: [], ucg: [], yazi: [] });
+    const grafikTopla = ids => { const G = yeniG(); for (const g of ids) grafikOge(g, M_BIR, G, 0); return G; };
+    const kullanilan = new Set();
+    const ekleOge = (pd, o) => { if (pd == null) pd = '__kok'; ekle(pmiPd, pd, o); };
+    const SEMBOL = { STRAIGHTNESS: '⏤', FLATNESS: '⏥', ROUNDNESS: '○', CYLINDRICITY: '⌭', LINE_PROFILE: '⌒', SURFACE_PROFILE: '⌓', ANGULARITY: '∠', PERPENDICULARITY: '⟂', PARALLELISM: '∥', POSITION: '⌖', CONCENTRICITY: '◎', COAXIALITY: '◎', SYMMETRY: '⌯', CIRCULAR_RUNOUT: '↗', TOTAL_RUNOUT: '⌰' };
+    const MODIF = { MAXIMUM_MATERIAL_REQUIREMENT: 'Ⓜ', LEAST_MATERIAL_REQUIREMENT: 'Ⓛ', FREE_STATE: 'Ⓕ', TANGENT_PLANE: 'Ⓣ', STATISTICAL_TOLERANCE: '⟨ST⟩', COMMON_ZONE: 'CZ', ANY_CROSS_SECTION: 'ACS', SEPARATE_REQUIREMENT: 'SEP REQT', UNEQUALLY_DISPOSED: 'UZ', RECIPROCITY_REQUIREMENT: 'Ⓡ', MAXIMUM_MATERIAL_CONDITION: 'Ⓜ', LEAST_MATERIAL_CONDITION: 'Ⓛ' };
+    const enumlar = v => { const o = []; (function g(x) { if (!x) return; if (Array.isArray(x)) x.forEach(g); else if (x.e) o.push(x.e); else if (x.v) g(x.v); })(v); return o; };
+    function datumHarf(ref, d = 0) {
+      const e = al(ref); if (!e || d > 6) return '';
+      if (e.tip === 'DATUM') return coz((e.a[4] && e.a[4].s) || '');
+      if (e.tip === 'DATUM_REFERENCE') return datumHarf(R_(e.a[1]), d + 1);
+      if (e.tip === 'DATUM_REFERENCE_COMPARTMENT' || e.tip === 'DATUM_REFERENCE_ELEMENT' || e.tip === 'COMPLEX') {
+        const a = e.tip === 'COMPLEX' ? (e.p.GENERAL_DATUM_REFERENCE || []).slice(0) : e.a.slice(4);
+        const base = e.tip === 'COMPLEX' ? a[4 - 4] : a[0];   // base
+        let s = Array.isArray(base) ? base.map(x => datumHarf(R_(x), d + 1)).filter(Boolean).join('-') : datumHarf(R_(base), d + 1);
+        const mod = enumlar(e.tip === 'COMPLEX' ? a[1] : a[1]).map(k => MODIF[k] || '').join(''); return s + mod;
+      }
+      if (e.tip === 'COMMON_DATUM_LIST') return (e.a[0] || []).map(x => datumHarf(R_(x), d + 1)).join('-');
+      return '';
+    }
+    for (const id of anlamsal) {
+      const e = al(id); if (!e) continue; const t = e.tip, a = e.a || []; let o = null, sa = [], pd = null;
+      try {
+        if (t === 'DATUM_FEATURE' || t === 'DATUM_TARGET' || t === 'PLACED_DATUM_TARGET_FEATURE') {
+          let harf = ''; for (const r of (sar.get(String(id)) || [])) { const de = al(r); if (de && de.tip === 'DATUM') harf = coz(de.a[4] && de.a[4].s || ''); }
+          if (!harf) { const m = /\b([A-Z]{1,2})\b\s*(?:\(\d+\))?\s*$/.exec(ADLAR(id)); if (m) harf = m[1]; }
+          o = { ad: ADLAR(id) || 'Datum', tur: 'datum', metin: harf ? 'Datum ' + harf : 'Datum' }; sa = [String(id)]; pd = pds.get(String(R_(a[2])));
+        } else if (/^(DIMENSIONAL|ANGULAR)_/.test(t) || (t === 'COMPLEX' && (e.p.DIMENSIONAL_SIZE || e.p.DIMENSIONAL_LOCATION || e.p.ANGULAR_SIZE || e.p.ANGULAR_LOCATION))) {
+          const boyut = /SIZE/.test(t) || (t === 'COMPLEX' && (e.p.DIMENSIONAL_SIZE || e.p.ANGULAR_SIZE));
+          const aa = t === 'COMPLEX' ? (e.p.DIMENSIONAL_SIZE || e.p.DIMENSIONAL_LOCATION || e.p.ANGULAR_SIZE || e.p.ANGULAR_LOCATION) : a;
+          let ad = boyut ? (aa[1] && aa[1].s || '') : (aa[0] && aa[0].s || ''); ad = coz(ad).toLowerCase();
+          if (boyut) { sa = [String(R_(aa[0]))]; } else { sa = [String(R_(aa[2])), String(R_(aa[3]))]; }
+          pd = pdOf(sa[0]);
+          const vals = {}; const rep = al(dcr.get(String(id)));
+          if (rep && rep.a) for (const v of (rep.a[1] || [])) { const q = olcu(R_(v)); if (q) vals[q.ad.includes('upper') ? 'ust' : q.ad.includes('lower') ? 'alt' : 'nom'] = q; }
+          const aci = /ANGULAR/.test(t) || (vals.nom && vals.nom.aci);
+          const on = /spherical diameter/.test(ad) ? 'SØ' : /spherical radius/.test(ad) ? 'SR' : /diameter/.test(ad) ? 'Ø' : /radius/.test(ad) ? 'R' : '';
+          const ond = vals.nom && vals.nom.ond; const nom = vals.nom ? yaz(vals.nom.v, ond) : '';
+          let tol = '';
+          const tr = al(pmt.get(String(id)));
+          if (tr && tr.tip === 'TOLERANCE_VALUE') { const lo = olcu(R_(tr.a[0])), up = olcu(R_(tr.a[1]));
+            if (lo && up) { const o2 = up.ond != null ? up.ond : ond; tol = Math.abs(up.v + lo.v) < 1e-12 ? ' ±' + yaz(Math.abs(up.v), o2) : ` +${yaz(up.v, o2)}/${lo.v <= 0 ? '-' + yaz(Math.abs(lo.v), o2) : yaz(lo.v, o2)}`.replace('+-', '-'); } }
+          else if (tr && tr.tip === 'LIMITS_AND_FITS') tol = ' ' + coz((tr.a[1] && tr.a[1].s || '') + (tr.a[2] && tr.a[2].s || ''));
+          else if (vals.ust && vals.alt) tol = ` (${yaz(vals.alt.v, vals.alt.ond)} – ${yaz(vals.ust.v, vals.ust.ond)})`;
+          else if (!nom && (vals.ust || vals.alt)) tol = (vals.ust ? ' ≤' + yaz(vals.ust.v, vals.ust.ond) : '') + (vals.alt ? ' ≥' + yaz(vals.alt.v, vals.alt.ond) : '');
+          const metin = (on + nom + (aci && nom ? '°' : '') + tol).trim() || ad;
+          o = { ad: ad || (boyut ? 'Ölçü' : 'Konum ölçüsü'), tur: 'olcu', metin };
+        } else {   // geometrik tolerans
+          let ad = '', mag = null, ts = null, ds = null, tur = t, mods = [];
+          if (t === 'COMPLEX') { const g = e.p.GEOMETRIC_TOLERANCE; ad = g[0] && g[0].s || ''; mag = R_(g[2]); ts = R_(g[3]);
+            tur = Object.keys(e.p).find(k => /_TOLERANCE$/.test(k) && k !== 'GEOMETRIC_TOLERANCE') || 'GEOMETRIC_TOLERANCE';
+            if (e.p.GEOMETRIC_TOLERANCE_WITH_DATUM_REFERENCE) ds = e.p.GEOMETRIC_TOLERANCE_WITH_DATUM_REFERENCE[0];
+            if (e.p.GEOMETRIC_TOLERANCE_WITH_MODIFIERS) mods = enumlar(e.p.GEOMETRIC_TOLERANCE_WITH_MODIFIERS[0]); }
+          else { ad = a[0] && a[0].s || ''; mag = R_(a[2]); ts = R_(a[3]); if (Array.isArray(a[4])) ds = a[4]; }
+          const kok = tur.replace(/_TOLERANCE$/, ''); const sym = SEMBOL[kok] || '';
+          const q = mag ? olcu(mag) : null; const zone = zon.get(String(id)) || (kok === 'POSITION' ? 'Ø' : '');
+          let datum = []; for (const r of (ds || [])) { const re = al(R_(r)); if (!re) continue;
+            if (re.tip === 'DATUM_SYSTEM') for (const c of (re.a[4] || [])) { const h = datumHarf(R_(c)); if (h) datum.push(h); }
+            else { const h = datumHarf(R_(r)); if (h) datum.push(h); } }
+          const metin = [sym, zone + (q ? yaz(q.v, q.ond) : '') + mods.map(k => MODIF[k] || '').join('')].filter(Boolean).join(' ') + (datum.length ? ' | ' + datum.join(' | ') : '');
+          o = { ad: coz(ad) || kok.toLowerCase().replace(/_/g, ' '), tur: 'gdt', metin: metin.trim() }; sa = [String(ts)]; pd = pdOf(ts) || (al(ts) && al(ts).tip === 'DATUM_FEATURE' ? pds.get(String(R_(al(ts).a[2]))) : null);
+        }
+      } catch (er) { o = null; }
+      if (!o) continue;
+      const gIds = [...(dmia.get(String(id)) || [])].filter(Boolean); gIds.forEach(g => kullanilan.add(String(g)));
+      const G = grafikTopla(gIds); const il = []; iliskiTopla(sa, il);
+      ekleOge(pd, Object.assign(o, { seg: G.seg, ucg: G.ucg, yazi: G.yazi, iliski: il }));
+    }
+    // anlamsal karşılığı olmayan grafik PMI (notlar, yalnızca çizim olarak kaydedilmiş ölçüler…)
+    const varsayilanPd = (() => { const k = [...pmiPd.keys()].filter(x => x !== '__kok'); return k.length ? k[0] : null; })();
+    const turTahmin = s => /datum/i.test(s) ? 'datum' : /feature control|tolerance|fcf|gd&?t/i.test(s) ? 'gdt' : /dimension|ölçü/i.test(s) ? 'olcu' : 'not';
+    for (const id of calloutlar) { if (kullanilan.has(String(id))) continue; const ad = ADLAR(id); const G = grafikTopla([id]); if (!G.seg.length && !G.ucg.length && !G.yazi.length) continue;
+      ekleOge(varsayilanPd, { ad: ad || 'Not', tur: turTahmin(ad), metin: G.yazi.map(y => y.metin).join(' ') || '', seg: G.seg, ucg: G.ucg, yazi: G.yazi, iliski: [] }); }
+    for (const id of annotasyon) { if (kullanilan.has(String(id)) || callIc.has(String(id))) continue; const ad = ADLAR(id); const G = grafikTopla([id]); if (!G.seg.length && !G.ucg.length && !G.yazi.length) continue;
+      ekleOge(varsayilanPd, { ad: ad || 'Not', tur: turTahmin(ad), metin: G.yazi.map(y => y.metin).join(' ') || '', seg: G.seg, ucg: G.ucg, yazi: G.yazi, iliski: [] }); }
+  } catch (er) { /* PMI okunamazsa model yine açılır */ }
+  const pmiVerildi = new Set();
+  function pmiDunya(liste, M) {
+    const f = telBirim; const d = arr => { const o = new Float32Array(arr.length); for (let i = 0; i + 2 < arr.length; i += 3) { const p = uygula(M, [arr[i], arr[i + 1], arr[i + 2]]); o[i] = p[0] * f; o[i + 1] = p[1] * f; o[i + 2] = p[2] * f; } return o; };
+    return liste.map(o => ({ ad: o.ad, tur: o.tur, metin: o.metin, seg: d(o.seg), ucg: d(o.ucg), iliski: d(o.iliski), yazi: o.yazi.map(y => ({ metin: y.metin, p: Array.from(d(y.p)) })) }));
+  }
+
   const cocuk = new Map(); const altlar = new Set();
   for (const n of nauo.sort((a, b) => a.id - b.id)) {
     if (!cocuk.has(n.ust)) cocuk.set(n.ust, []); cocuk.get(n.ust).push(n); altlar.add(n.alt);
@@ -3131,6 +3309,10 @@ function stepAgacCikar(metin) {
     if (c.length && derinlik < 60) for (const k of c) n.cocuklar.push(dugum(k.alt, k.ad, derinlik + 1, telVar ? carp(M, telDonusum(k.id, k.alt)) : M));
     else { if (!sayCache.has(pdId)) sayCache.set(pdId, govdeSay(pdId)); n.govde = sayCache.get(pdId); const ga = govdeAd.get(pdId); if (n.govde > 1 && ga && ga.some(Boolean)) n.govdeAd = ga; }
     if (telVar && telToplam < 6e6) { let y = null; try { y = pdTel(pdId); } catch (e) { y = null; } if (y) { n.tel = telDunya(y, M); telToplam += y.length; } }
+    if (pmiPd.size) try {
+      if (pmiPd.has(String(pdId)) && !pmiVerildi.has(String(pdId))) { pmiVerildi.add(String(pdId)); n.pmi = pmiDunya(pmiPd.get(String(pdId)), M); }
+      if (derinlik === 0 && pmiPd.has('__kok') && !pmiVerildi.has('__kok')) { pmiVerildi.add('__kok'); n.pmi = (n.pmi || []).concat(pmiDunya(pmiPd.get('__kok'), M)); }
+    } catch (e) {}
     return n;
   }
   return { mod, tel: telVar, kokler: kokler.map(k => dugum(k, '', 0, M_BIR)) };
@@ -4344,11 +4526,13 @@ function kirpmaGecersiz() { kirpKutu = null; }
 function kirpmaAyarla() {
   let gz = 0; for (const p of D.parcalar) if (p.gizli) gz++;
   let tg = 0; for (const o of telGrup.children) if (o.visible) tg++;
-  const imza = D.parcalar.length + ':' + model.children.length + ':' + gz + ':' + tg;
+  const pk = window.pmiKutuAl ? pmiKutuAl() : null;
+  const imza = D.parcalar.length + ':' + model.children.length + ':' + gz + ':' + tg + ':' + (pk ? 'p' : '');
   if (!kirpKutu || imza !== kirpImza) {
     kirpImza = imza; const k = new THREE.Box3(); const g = new THREE.Box3();
     for (const p of D.parcalar) if (!p.gizli) for (const o of p.nesneler) if (o.geometry && o.geometry.boundingBox) k.union(g.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
     for (const o of telGrup.children) if (o.visible) k.union(g.copy(o.geometry.boundingBox));
+    if (pk) k.union(pk);
     if (k.isEmpty()) model.traverse(o => { if (o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); k.union(g.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });
     kirpKutu = k.isEmpty() ? null : { c: k.getCenter(new V3()), R: Math.max(k.getSize(new V3()).length() / 2, 1e-3) };
   }
@@ -4489,7 +4673,7 @@ async function dosyaAc(f) {
     if (izVar) bildir( 'Bu PDF\'te 3B veri izi var ama okunamadı' + (neden ? ' (' + neden + ')' : '') + '. Dosyayı gönderirsen bakarım; şimdilik 2B açıldı.', 7000);
     pdf3dKapat(); await window.balonPdfAc(f.name, t); return;
   }
-  pdf3dKapat();
+  pdf3dKapat(); if (window.stepPmiKapat) stepPmiKapat();
   const tur = (uz === 'stp' || uz === 'step') ? 'step' : (uz === 'igs' || uz === 'iges') ? 'iges' : uz === 'dxf' ? 'dxf' : uz === 'hnlmsh' ? 'hnlmsh' : uz === '3dxml' ? '3dxml' : null;
   if (!tur) { bildir('Desteklenen dosyalar: HNLMSH, STEP, STP, IGES, IGS, DXF, PDF (balonlama)', 3500); return; }
   yukleme('Dosya okunuyor…');
@@ -4601,6 +4785,22 @@ function stepKur(s) {
   if (D.kenar) kenarlariHazirla();
   $('altBaslik').textContent = `${D.parcalar.length} parça · ${(ucgen / 1000).toFixed(0)}k üçgen` + (telGrup.children.length ? ` · EOP ${telGrup.children.length}` : '');
   if (telGrup.children.length) { telGorunurluk(); setTimeout(() => bildir(window.hnlAyar.eop !== false ? `EOP: ${telGrup.children.length} yerde tel eğri gösteriliyor` : 'Dosyada EOP var (gizli: ayarlardan aç)', 2600), 300); }
+  // STEP PMI (AP242): ölçü / GD&T / datum → mevcut 3B balonlama akışı
+  const pmiHam = [];
+  if (s.agac && s.agac.kokler) (function top(n) { if (n.pmi) pmiHam.push(...n.pmi); n.cocuklar.forEach(top); })({ cocuklar: s.agac.kokler });
+  if (pmiHam.length && window.stepPmiAc) {
+    const liste = pmiHam.map(o => {
+      const k = new THREE.Box3(), v = new V3(); for (const arr of [o.seg, o.ucg]) for (let i = 0; i + 2 < arr.length; i += 3) k.expandByPoint(v.set(arr[i], arr[i + 1], arr[i + 2]));
+      for (const y of o.yazi) k.expandByPoint(v.fromArray(y.p));
+      if (k.isEmpty()) for (let i = 0; i + 2 < o.iliski.length; i += 3) k.expandByPoint(v.set(o.iliski[i], o.iliski[i + 1], o.iliski[i + 2]));
+      const tut = k.isEmpty() ? [0, 0, 0] : k.getCenter(new V3()).toArray();
+      const yer = p => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p[0], p[1], p[2], 1];
+      const metinler = o.yazi.map(y => ({ metin: y.metin, m: yer(y.p), w: 0, h: 0, yuzeBak: false, ekran: true, o: y.p }));
+      if (!o.seg.length && !o.ucg.length && !o.yazi.length) metinler.push({ metin: o.metin || o.ad, m: yer(tut), w: 0, h: 0, yuzeBak: false, ekran: true, o: tut });
+      return { ad: o.ad, tur: o.tur, metin: o.metin, cizgiler: [], segmentler: o.seg, ucgenler: o.ucg, iliski: o.iliski, metinler, renk: -1, tut };
+    });
+    window.stepPmiAc(liste, D.ad).then(n => setTimeout(() => bildir(`${liste.length} PMI bulundu (ölçü, GD&T, datum)${n ? ` · ${n} kayıtlı balon yüklendi` : ''}. Balonlamak için üstte "Balonla".`, 4200), 900));
+  }
 }
 
 function meshOlustur(m, i) {
@@ -5153,7 +5353,7 @@ function kutuyaOdaklan(kutu, yon) {
   kamera.lookAt(merkez); kontrol.update(); ciz();
 }
 const YON = { izo: new V3(1, -1, 0.8), on: new V3(0, -1, 0), ust: new V3(0, -0.0005, 1), sag: new V3(1, 0, 0) };
-function tumunuSigdir(yon) { const k = gorunurKutu(D.parcalar.filter(p => !p.gizli)); if (D.agacKok) { const t = telKutu(dugumTelleri(D.agacKok)); if (!t.isEmpty()) k.union(t); } kutuyaOdaklan(k, yon ? YON[yon] : null); }
+function tumunuSigdir(yon) { const k = gorunurKutu(D.parcalar.filter(p => !p.gizli)); if (D.agacKok) { const t = telKutu(dugumTelleri(D.agacKok)); if (!t.isEmpty()) k.union(t); } const pk = window.pmiKutuAl && pmiKutuAl(); if (pk) k.union(pk); kutuyaOdaklan(k, yon ? YON[yon] : null); }
 $('vSigdir').onclick = () => tumunuSigdir(D.tur === 'dxf' ? 'ust' : null);
 $('vIzo').onclick = () => tumunuSigdir('izo'); $('vOn').onclick = () => tumunuSigdir('on');
 $('vUst').onclick = () => tumunuSigdir('ust'); $('vSag').onclick = () => tumunuSigdir('sag');
@@ -6534,7 +6734,8 @@ const pmiCizgiMat = new THREE.LineBasicMaterial({ color: PMI_RENK });
 const pmiDoluMat = new THREE.MeshBasicMaterial({ color: PMI_RENK, side: THREE.DoubleSide });
 const pmiSecCizgi = new THREE.LineBasicMaterial({ color: PMI_SECILI });
 const pmiSecDolu = new THREE.MeshBasicMaterial({ color: PMI_SECILI, side: THREE.DoubleSide });
-const M = { pmi: [], gorunur: true, acik: false, balonlar: [], sonrakiNo: 1, tip: 'manuel', secili: null, kayitli: '', anahtar: '', yuzeBak: [], ekranYazi: [] };
+const M = { pmi: [], gorunur: true, acik: false, balonlar: [], sonrakiNo: 1, tip: 'manuel', secili: null, kayitli: '', anahtar: '', yuzeBak: [], ekranYazi: [], kaynak: 'pdf', ad: '', kutu: null };
+const pmiIliskiMat = new THREE.LineBasicMaterial({ color: PMI_SECILI, depthTest: false, transparent: true, opacity: 0.95 });
 
 // ---------------------------------------------------------------- yazı dokusu
 function yaziDokusu(metin, renk) {
@@ -6552,13 +6753,13 @@ function yaziDokusu(metin, renk) {
 function pmiTemizle() {
   if (M.secili) sec3(null);
   while (pmiGrup.children.length) { const c = pmiGrup.children.pop(); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) { o.material.map.dispose(); o.material.dispose(); } }); }
-  M.pmi = []; M.yuzeBak = []; M.ekranYazi = [];
+  M.pmi = []; M.yuzeBak = []; M.ekranYazi = []; M.kutu = null;
   mbdModu(false); mbdBarYaz(); balonCiz();
 }
 // PDF kapanınca: her şey sıfırlanır (kaydedilmemiş çalışma cihazda saklıdır)
 function mbdSifirla() {
   const kayitsiz = window.mbdKaydedilmemis();
-  pmiTemizle(); M.balonlar = []; M.sonrakiNo = 1; M.kayitli = ''; M.anahtar = ''; M.yuklendi = false; mbdBarYaz(); listeCiz3(); balonCiz();
+  pmiTemizle(); M.balonlar = []; M.sonrakiNo = 1; M.kayitli = ''; M.anahtar = ''; M.yuklendi = false; M.kaynak = 'pdf'; M.ad = ''; mbdBarYaz(); listeCiz3(); balonCiz();
   if (kayitsiz) bildir('Kaydedilmemiş PMI balonları bu cihazda saklandı; PDF\'i tekrar açınca geri yükleyebilirsin.', 4500);
 }
 window.mbdAcikMi = () => M.acik;
@@ -6573,7 +6774,9 @@ function pmiKur(liste, olcek) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(c, 3));
       o.add(new THREE.Line(g, pmiCizgiMat)); for (let j = 0; j + 2 < c.length; j += 3) ornek.push(c[j], c[j + 1], c[j + 2]);
     }
+    if (p.segmentler && p.segmentler.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.segmentler, 3)); o.add(new THREE.LineSegments(g, pmiCizgiMat)); for (let j = 0; j + 2 < p.segmentler.length; j += 3) if (j % 9 === 0) ornek.push(p.segmentler[j], p.segmentler[j + 1], p.segmentler[j + 2]); }
     if (p.ucgenler.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.ucgenler, 3)); o.add(new THREE.Mesh(g, pmiDoluMat)); }
+    if (p.iliski && p.iliski.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.iliski, 3)); const il = new THREE.LineSegments(g, pmiIliskiMat); il.visible = false; il.renderOrder = 6; il.userData.iliski = true; o.add(il); }
     const yazilar = [];
     for (const t of p.metinler) {
       const y = yaziDokusu(t.metin, '#ffffff');
@@ -6593,13 +6796,19 @@ function pmiKur(liste, olcek) {
     pmiGrup.add(o);
     M.pmi.push({ ...p, anahtar: `${grup.sayfa}:${grup.uc}:${i}`, nesne: o, ornek: new Float32Array(ornek), yazilar });
   });
-  pmiGrup.visible = M.gorunur; mbdBarYaz(); ciz();
+  pmiGrup.visible = M.gorunur; mbdBarYaz();
+  pmiGrup.updateMatrixWorld(true); const kb = new THREE.Box3(); const gk = new THREE.Box3();
+  pmiGrup.traverse(c => { if (c.geometry && !c.userData.iliski) { if (!c.geometry.boundingBox) c.geometry.computeBoundingBox(); kb.union(gk.copy(c.geometry.boundingBox).applyMatrix4(c.matrixWorld)); } });
+  M.pmi.forEach(p => kb.expandByPoint(new V3(...p.tut))); M.kutu = kb.isEmpty() ? null : kb;
+  if (window.kirpmaGecersiz) kirpmaGecersiz(); ciz();
 }
 function pmiRenk(i, secili) {
   const p = M.pmi[i]; if (!p) return;
   p.nesne.traverse(o => {
     if (!o.material) return;
-    if (o.isLine) o.material = secili ? pmiSecCizgi : pmiCizgiMat;
+    if (o.userData.iliski) { o.visible = !!secili; return; }
+    if (o.isLine && !o.isLineSegments) o.material = secili ? pmiSecCizgi : pmiCizgiMat;
+    else if (o.isLineSegments) o.material = secili ? pmiSecCizgi : pmiCizgiMat;
     else if (o.isMesh && !o.material.map) o.material = secili ? pmiSecDolu : pmiDoluMat;
     else o.material.color.setHex(secili ? PMI_SECILI : PMI_RENK);
   });
@@ -6638,6 +6847,10 @@ function pmiBul(x, y, esik = 22) {
       let onceki = null;
       for (let j = 0; j + 2 < c.length; j += 3) { const s = ekranNokta(c[j], c[j + 1], c[j + 2]); if (onceki && s[2] < 1 && onceki[2] < 1) { const d = parcaUzaklik(x, y, onceki, s); if (d < enD) { enD = d; en = i; } } onceki = s; }
     }
+    const sg = p.segmentler; if (sg) for (let j = 0; j + 5 < sg.length; j += 6) { const a = ekranNokta(sg[j], sg[j + 1], sg[j + 2]), b = ekranNokta(sg[j + 3], sg[j + 4], sg[j + 5]); if (a[2] < 1 && b[2] < 1) { const d = parcaUzaklik(x, y, a, b); if (d < enD) { enD = d; en = i; } } }
+    const ug = p.ucgenler; if (ug && ug.length && enD > 0) { for (let j = 0; j + 8 < ug.length; j += 9) { const a = ekranNokta(ug[j], ug[j + 1], ug[j + 2]), b = ekranNokta(ug[j + 3], ug[j + 4], ug[j + 5]), c = ekranNokta(ug[j + 6], ug[j + 7], ug[j + 8]);
+      if (a[2] > 1) continue; const mnx = Math.min(a[0], b[0], c[0]) - 4, mxx = Math.max(a[0], b[0], c[0]) + 4, mny = Math.min(a[1], b[1], c[1]) - 4, mxy = Math.max(a[1], b[1], c[1]) + 4;
+      if (x >= mnx && x <= mxx && y >= mny && y <= mxy) { enD = 0; en = i; break; } } }
   });
   return en;
 }
@@ -6745,7 +6958,7 @@ function listeCiz3() {
   const bal = [...M.balonlar].sort((a, b) => a.no - b.no);
   const bosPmi = M.pmi.filter(p => !M.balonlar.some(b => b.pmi === p.anahtar));
   let s = bal.length ? '' : '<div class="bos">Henüz balon yok. Balon modunda PMI\'ye dokun ya da "Otomatik"e bas.</div>';
-  for (const b of bal) s += `<div class="satir${M.pmi.some(p => p.anahtar === b.pmi) ? '' : ' soluk'}" data-b="${M.balonlar.indexOf(b)}"><span class="no" style="background:${BALON_RENK[b.tip]}">${b.no}</span><span class="m">${esc3(b.metin || b.ad || '(yazısız)')}</span><span class="t">${PMI_TUR_AD[b.tur] || ''} · s.${+b.pmi.split(':')[0] + 1}</span></div>`;
+  for (const b of bal) s += `<div class="satir${M.pmi.some(p => p.anahtar === b.pmi) ? '' : ' soluk'}" data-b="${M.balonlar.indexOf(b)}"><span class="no" style="background:${BALON_RENK[b.tip]}">${b.no}</span><span class="m">${esc3(b.metin || b.ad || '(yazısız)')}</span><span class="t">${PMI_TUR_AD[b.tur] || ''}${M.kaynak === 'step' ? '' : ' · s.' + (+b.pmi.split(':')[0] + 1)}</span></div>`;
   if (bosPmi.length) {
     s += `<div class="ara">BALONSUZ PMI (${bosPmi.length})</div>`;
     for (const p of bosPmi) s += `<div class="satir soluk" data-p="${M.pmi.indexOf(p)}"><span class="no">–</span><span class="m">${esc3(p.metin || p.ad || '(yazısız)')}</span><span class="t">${PMI_TUR_AD[p.tur] || ''}</span></div>`;
@@ -6754,7 +6967,7 @@ function listeCiz3() {
 }
 const esc3 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function pmiyeOdaklan(p) {
-  const k = new THREE.Box3(); k.expandByPoint(new V3(...p.tut)); for (const c of p.cizgiler) for (let j = 0; j + 2 < c.length; j += 3) k.expandByPoint(new V3(c[j], c[j + 1], c[j + 2]));
+  const k = new THREE.Box3(); k.expandByPoint(new V3(...p.tut)); for (const c of [...p.cizgiler, p.segmentler || [], p.iliski || []]) for (let j = 0; j + 2 < c.length; j += 3) k.expandByPoint(new V3(c[j], c[j + 1], c[j + 2]));
   const boy = gorunurKutu(D.parcalar).getSize(new V3()).length() || 1; k.expandByScalar(boy * 0.08); kutuyaOdaklan(k);
 }
 // "Ø25 ±0,05", "50 +0.1/-0.05", "⌖ 0.05 A B" → nominal ve toleranslar (kontrol edilmeli)
@@ -6772,12 +6985,17 @@ function csv3() {
   if (!M.balonlar.length) { bildir('Listeye eklenecek balon yok.'); return; }
   const q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
   const satir = [['Balon No', 'Ölçüm Tipi', 'Sayfa', 'PMI Türü', 'PMI Metni (kontrol edin)', 'Nominal', 'Alt Tol.', 'Üst Tol.', 'Ölçülen', 'Sonuç', 'Not']];
-  [...M.balonlar].sort((a, b) => a.no - b.no).forEach(b => { const t = toleransCoz(b.metin || '', b.tur); satir.push([b.no, b.tip === 'cmm' ? 'CMM' : 'Manuel', (+b.pmi.split(':')[0]) + 1, PMI_TUR_AD[b.tur] || '', b.metin || b.ad || '', t.nom, t.alt, t.ust, '', '', '']); });
-  indir(new Blob(['﻿' + satir.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv' }), P3.ad.replace(/\.pdf$/i, '') + '_olcu_listesi.csv');
+  [...M.balonlar].sort((a, b) => a.no - b.no).forEach(b => { const t = toleransCoz(b.metin || '', b.tur); satir.push([b.no, b.tip === 'cmm' ? 'CMM' : 'Manuel', M.kaynak === 'step' ? 'Model' : (+b.pmi.split(':')[0]) + 1, PMI_TUR_AD[b.tur] || '', b.metin || b.ad || '', t.nom, t.alt, t.ust, '', '', '']); });
+  indir(new Blob(['﻿' + satir.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv' }), kaynakAd().replace(/\.(pdf|stp|step|p21)$/i, '') + '_olcu_listesi.csv');
 }
 
 // ---------------------------------------------------------------- PDF'e kaydet / PDF'ten oku
+const kaynakAd = () => M.kaynak === 'step' ? (M.ad || 'model') : (P3.ad || 'model');
 async function kaydet3() {
+  if (M.kaynak === 'step') {   // STEP'e yazılmaz: balonlar bu cihazda dosya adına göre saklanır; Excel / CSV ile dışarı alınır
+    try { localStorage.setItem(M.anahtar + ':kayit', durum3()); M.kayitli = durum3(); kurtarmaSil3(); bildir('Balonlar bu cihaza kaydedildi. Aynı STEP açılınca geri gelir; listeyi Excel / CSV ile dışarı alabilirsin.', 4200); mbdBarYaz(); return true; }
+    catch (e) { bildir('Kaydedilemedi: ' + (e.message || e), 4000); return false; }
+  }
   if (!P3.bytes) return false;
   yukleme('Balonlar PDF\'e yazılıyor…');
   try {
@@ -6836,7 +7054,7 @@ $('mbdListeAc').onclick = () => { listeCiz3(); $('mbdListe').classList.toggle('a
 $('mbdListeKapat').onclick = () => $('mbdListe').classList.remove('acik');
 $('mbdKaydet').onclick = () => { if (!M.balonlar.length) { bildir('Kaydedilecek balon yok.'); return; } kaydet3(); };
 $('mbdCsv').onclick = csv3;
-$('mbdTablo').onclick = () => { if (!M.balonlar.length) { bildir('Önce PMI\'lere balon koy (Otomatik ya da dokunarak).'); return; } muayeneAc({ baslik: 'Muayene tablosu (3D PDF)', ad: P3.ad, balonlar: () => [...M.balonlar].sort((a, b) => a.no - b.no), coz: toleransCoz, konum: b => 'Sayfa ' + ((+String(b.pmi).split(':')[0]) + 1) + ' · ' + (PMI_TUR_AD[b.tur] || ''), tasarim: b => b.tip === 'cmm' ? 'CMM' : 'Manuel', renk: b => BALON_RENK[b.tip] || '#1F5CDB', degisti: () => degisti3() }); };
+$('mbdTablo').onclick = () => { if (!M.balonlar.length) { bildir('Önce PMI\'lere balon koy (Otomatik ya da dokunarak).'); return; } muayeneAc({ baslik: M.kaynak === 'step' ? 'Muayene tablosu (STEP PMI)' : 'Muayene tablosu (3D PDF)', ad: kaynakAd(), balonlar: () => [...M.balonlar].sort((a, b) => a.no - b.no), coz: toleransCoz, konum: b => (M.kaynak === 'step' ? 'Model' : 'Sayfa ' + ((+String(b.pmi).split(':')[0]) + 1)) + ' · ' + (PMI_TUR_AD[b.tur] || ''), tasarim: b => b.tip === 'cmm' ? 'CMM' : 'Manuel', renk: b => BALON_RENK[b.tip] || '#1F5CDB', degisti: () => degisti3() }); };
 $('mbdYenidenNo').onclick = yenidenNumarala;
 $('mbdKapat').onclick = () => mbdModu(false);
 $('mbdSecNo').onclick = numaraDegistir; $('mbdSecNoD').onclick = numaraDegistir;
@@ -6847,14 +7065,35 @@ $('mbdListeIc').onclick = e => {
   const s = e.target.closest('.satir'); if (!s) return;
   if (s.dataset.b != null) {
     const b = M.balonlar[+s.dataset.b]; const p = M.pmi.find(q => q.anahtar === b.pmi);
-    if (!p) { bildir(`Bu balon ${+b.pmi.split(':')[0] + 1}. sayfadaki modelde.`); return; }
+    if (!p) { bildir(M.kaynak === 'step' ? 'Bu balonun PMI\'si bu modelde yok.' : `Bu balon ${+b.pmi.split(':')[0] + 1}. sayfadaki modelde.`); return; }
     pmiyeOdaklan(p); if (!M.acik) mbdModu(true); sec3(b);
   }
   else { const p = M.pmi[+s.dataset.p]; pmiyeOdaklan(p); if (!M.acik) mbdModu(true); const i = M.pmi.indexOf(p); pmiRenk(i, true); setTimeout(() => { if (!M.secili || M.secili.pmi !== p.anahtar) pmiRenk(i, false); }, 1200); }
   if (window.innerWidth < 700) $('mbdListe').classList.remove('acik');
 };
 const pmiKutusu = () => { pmiGrup.updateMatrixWorld(true); return new THREE.Box3().setFromObject(pmiGrup); };
-Object.assign(window, { pmiKutusu, pmiKur, pmiTemizle, mbdSifirla, pmiOncesi, balonCiz, pmiDokun, pdftenYukle, mbdModu });
+// ---------------------------------------------------------------- STEP (AP242) PMI
+// liste: stepKur'un hazırladığı öğeler. Balonlar dosya adı + PMI sayısına göre cihazda saklanır.
+async function stepPmiAc(liste, ad) {
+  mbdSifirla(); if (!liste.length) return;
+  M.kaynak = 'step'; M.ad = ad; M.yuklendi = true;
+  pmiKur([{ sayfa: 0, uc: 0, pmi: liste }], gorunurKutu(D.parcalar).getSize(new V3()).length() || 100);
+  $('p3Bar').classList.add('acik', 'stepPmi');
+  M.anahtar = 'hnlbalonstep:' + ad + ':' + liste.length;
+  let v = null; try { v = JSON.parse(localStorage.getItem(M.anahtar + ':kayit') || 'null'); } catch (e) {}
+  if (v) { M.balonlar = (v[0] || []).filter(b => b && b.pmi != null); M.sonrakiNo = v[1] || (Math.max(0, ...M.balonlar.map(b => b.no)) + 1); }
+  M.kayitli = durum3(); mbdBarYaz(); listeCiz3(); balonCiz();
+  let k = null; try { k = JSON.parse(localStorage.getItem(M.anahtar) || 'null'); } catch (e) {}
+  if (k && k.d !== M.kayitli) {
+    const n = (JSON.parse(k.d)[0] || []).length;
+    const r = await window.hnlSor('Kaydedilmemiş çalışma', `Bu modelde kaydedilmeden kapatılmış bir balonlama var (${k.z}, ${n} balon). Geri yüklensin mi?`, [{ yazi: 'Evet', ana: true }, { yazi: 'Hayır' }]);
+    if (r.i === 0) { const [bl, nx] = JSON.parse(k.d); M.balonlar = bl; M.sonrakiNo = nx; degisti3(); } else kurtarmaSil3();
+  }
+  return v ? M.balonlar.length : 0;
+}
+function stepPmiKapat() { if (M.kaynak !== 'step' && !$('p3Bar').classList.contains('stepPmi')) return; mbdSifirla(); $('p3Bar').classList.remove('acik', 'stepPmi'); }
+window.pmiKutuAl = () => (M.kutu && pmiGrup.visible ? M.kutu : null);
+Object.assign(window, { stepPmiAc, stepPmiKapat, pmiKutusu, pmiKur, pmiTemizle, mbdSifirla, pmiOncesi, balonCiz, pmiDokun, pdftenYukle, mbdModu });
 })();
 </script>
 <script>// ===================================================================== PDF BALONLAMA (telefon)
