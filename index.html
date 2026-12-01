@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.2.96 (web)">
+<html lang="tr" data-surum="0.2.97 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -5055,7 +5055,7 @@ async function tdxmlYukle(tampon) {
   for (const [d, o] of telBirikim) { const g = d.tel.geometry; const a = g.attributes.position.array; const b = new Float32Array(a.length + o.length); b.set(a); b.set(o, a.length); g.setAttribute('position', new THREE.BufferAttribute(b, 3)); g.computeBoundingBox(); g.computeBoundingSphere(); }
   model.updateMatrixWorld(true);
   if (!D.parcalar.length && !telGrup.children.length) {
-    if (ikiliRep) throw new Error('Bu 3B XML yalnızca kesin (ikili) geometri içeriyor; okunamadı. Dışa aktarırken "ağ / tessellated" seçeneğiyle kaydedin.');
+    if (ikiliRep) throw new Error('Bu 3B XML "Exact" (kesin, ikili) geometriyle kaydedilmiş; bu biçim okunamıyor. 3D XML dışa aktarma ayarlarında geometri biçimini "Tessellated" seçip yeniden kaydedin ya da STEP kullanın.');
     throw new Error('Bu 3B XML içinde gösterilebilir geometri bulunamadı.');
   }
   while (kok.cocuklar.length === 1 && !kok.parcalar.length && !kok.tel) { const c = kok.cocuklar[0]; c.ust = null; kok = c; }
@@ -5064,7 +5064,7 @@ async function tdxmlYukle(tampon) {
   D.kenar = ucgen < 3e6; kenarYaz(); if (D.kenar) kenarlariHazirla();
   if (telGrup.children.length) telGorunurluk(true);
   $('altBaslik').textContent = `${D.parcalar.length} parça · ${(ucgen / 1000).toFixed(0)}k üçgen` + (telGrup.children.length ? ` · EOP ${telGrup.children.length}` : '');
-  if (ikiliRep) setTimeout(() => bildir(`${ikiliRep} temsil kesin (ikili) geometri olduğu için atlandı.`, 4500), 400);
+  if (ikiliRep) setTimeout(() => bildir(`${ikiliRep} parça "Exact" (ikili) geometriyle kaydedildiği için atlandı; "Tessellated" ile kaydedilirse açılır.`, 5500), 400);
 }
 
 // ---------------------------------------------------------------- DXF
