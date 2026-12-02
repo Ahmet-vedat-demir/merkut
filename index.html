@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.2.98 (web)">
+<html lang="tr" data-surum="0.2.99 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -389,6 +389,17 @@ body.camAcik #bildirim{bottom:calc(var(--camPx,var(--alt)) + 10px)}
 /* Seçim kartı */
 #secim{position:fixed;left:10px;right:10px;bottom:calc(var(--alt) + 10px);max-width:440px;background:rgba(13,29,51,.97);border:1px solid var(--kenar);border-left:3px solid var(--vurgu);border-radius:12px;padding:10px 12px;z-index:16;display:none}
 #secim.acik{display:block}
+#pmiKart{position:fixed;left:10px;right:10px;bottom:calc(var(--alt) + 10px);max-width:440px;background:rgba(13,29,51,.97);border:1px solid var(--kenar);border-left:3px solid #7FD3FF;border-radius:12px;padding:10px 12px;z-index:17;display:none}
+#pmiKart.acik{display:block}
+#pmiKart .ad{font-weight:700;color:#7FD3FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pmiKart .bilgi{color:var(--soluk);font-size:12px;margin:3px 0 8px}
+#pmiKart .eylem{display:flex;gap:6px;flex-wrap:wrap}
+#pmiKart .eylem button{flex:1 1 auto;min-width:64px;background:var(--panel2);border:1px solid var(--kenar);border-radius:9px;padding:8px 6px;font-size:12.5px;cursor:pointer}
+#pmiKart .eylem button kbd{font:600 10px system-ui;color:var(--soluk);border:1px solid var(--kenar);border-radius:4px;padding:0 4px;margin-left:5px}
+body.masaustu #pmiKart{left:calc(var(--sol) + 8px);right:auto;width:440px;bottom:calc(var(--altEk) + 8px)}
+#mbdListe .satir.gizliP .m{text-decoration:line-through;opacity:.6}
+#mbdListe .araD{display:flex;align-items:center;justify-content:space-between}
+#mbdListe .araD button{background:none;border:1px solid var(--kenar);border-radius:7px;color:var(--vurgu);font-size:11.5px;padding:3px 8px;cursor:pointer}
 #secim .ad{font-weight:700;color:var(--vurgu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #secim .bilgi{color:var(--soluk);font-size:12px;margin:3px 0 8px}
 #secim .eylem{display:flex;gap:6px;flex-wrap:wrap}
@@ -919,6 +930,8 @@ body.masaustu #agac .baslik{cursor:grab}
   </div>
 </div>
 
+<div id="pmiKart"><div class="ad" id="pmiKartAd"></div><div class="bilgi" id="pmiKartBilgi"></div>
+  <div class="eylem"><button id="pmiKartOdak">Odaklan</button><button id="pmiKartGizle">Gizle<kbd>H</kbd></button><button id="pmiKartSil">Sil<kbd>Del</kbd></button><button id="pmiKartBalon">Balonla</button></div></div>
 <div id="mbdBar">
   <div id="mbdSecim">
     <div class="r1"><button id="mbdSecNo">#1</button><div><div id="mbdSecMetin"></div><small id="mbdSecTur"></small></div></div>
@@ -1039,6 +1052,7 @@ body.masaustu #agac .baslik{cursor:grab}
   <button id="mDikBak" hidden>Dik bak</button>
   <button id="mKenar">Kenar çizgileri: <b class="sec" id="mKenarD">Açık</b></button>
   <button id="mEop">EOP çizgileri: <b class="sec" id="mEopD">Açık</b></button>
+  <button id="mPmi">PMI: göster / gizle</button>
   <button id="mKalite">STEP kalitesi: <b class="sec" id="mKaliteD">Normal</b></button>
   <button id="mArka">Arka plan: <b class="sec" id="mArkaD">Lacivert</b></button>
   <div class="ay"></div>
@@ -5448,6 +5462,7 @@ function dokun(x, y, cift, ekle) {
   if ($('kumpas').classList.contains('acik')) { olcumDokun(x, y); return; }
   if (window.mbdAcikMi && mbdAcikMi() && !cift) { pmiDokun(x, y); return; }
   if (window.camAcikMi && camAcikMi() && !cift) { if (window.camDokun) camDokun(x, y); return; }   // CAM açıkken dokunma: yalnız UCS seçimi
+  if (!cift && window.pmiSecDokun && pmiSecDokun(x, y)) return;
   const p = parcaBul(x, y);
   if (cift) { if (p) kutuyaOdaklan(gorunurKutu([p])); else tumunuSigdir(); return; }
   if (p) { secimYap([p], ekle); agacaGit(p); } else secimTemizle();
@@ -5736,8 +5751,11 @@ document.addEventListener('keydown', e => {
     if (pd && window.parcaTest && window.parcaTest.pdIptal) { window.parcaTest.pdIptal(); e.preventDefault(); return; }
     return;
   }
-  if (ctrl && k === 'z' && !e.shiftKey) { if (tik(sk ? 'skGeri' : pd ? 'pGeri' : '')) e.preventDefault(); return; }
-  if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { if (tik(sk ? 'skIleri' : pd ? 'pYinele' : '')) e.preventDefault(); return; }
+  const pmiK = !sk && !pd && window.pmiKlavye;   // İnceleme: PMI / balon işlemleri
+  if (ctrl && k === 'z' && !e.shiftKey) { if (pmiK ? pmiKlavye('geri') : tik(sk ? 'skGeri' : pd ? 'pGeri' : '')) e.preventDefault(); return; }
+  if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { if (pmiK ? pmiKlavye('ileri') : tik(sk ? 'skIleri' : pd ? 'pYinele' : '')) e.preventDefault(); return; }
+  if (pmiK && !ctrl && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) { if (pmiKlavye('sil')) e.preventDefault(); return; }
+  if (pmiK && !ctrl && !e.altKey && k === 'h') { if (pmiKlavye('gizle')) e.preventDefault(); return; }
   if (ctrl && k === 's') { e.preventDefault(); if (pd) tik('pmKaydet'); return; }
   if (ctrl && k === 'o') { e.preventDefault(); tik('mAc'); return; }
   if (!ctrl && !e.altKey && k === 'f') { tik(sk ? 'skSigdir' : pd ? 'pSigdir' : 'vSigdir') || tik('bSigdir'); return; }
@@ -5754,6 +5772,7 @@ $('mKenar').onclick = () => {
   kenarGrup.children.forEach(e => e.visible = D.kenar); model.children.forEach(o => { if (o.userData.kenar) o.userData.kenar.visible = D.kenar && o.visible; });
   ciz();
 };
+$('mPmi').onclick = () => { menuKapat(); if (window.pmiHepsi) pmiHepsi(); };
 $('mEop').onclick = () => {
   menuKapat();
   if (!telGrup.children.length) { bildir('Bu dosyada EOP / tel eğri yok.', 2200); return; }
@@ -6734,7 +6753,7 @@ const pmiCizgiMat = new THREE.LineBasicMaterial({ color: PMI_RENK });
 const pmiDoluMat = new THREE.MeshBasicMaterial({ color: PMI_RENK, side: THREE.DoubleSide });
 const pmiSecCizgi = new THREE.LineBasicMaterial({ color: PMI_SECILI });
 const pmiSecDolu = new THREE.MeshBasicMaterial({ color: PMI_SECILI, side: THREE.DoubleSide });
-const M = { pmi: [], gorunur: true, acik: false, balonlar: [], sonrakiNo: 1, tip: 'manuel', secili: null, kayitli: '', anahtar: '', yuzeBak: [], ekranYazi: [], kaynak: 'pdf', ad: '', kutu: null };
+const M = { pmi: [], gorunur: true, acik: false, balonlar: [], sonrakiNo: 1, tip: 'manuel', secili: null, kayitli: '', anahtar: '', yuzeBak: [], ekranYazi: [], kaynak: 'pdf', ad: '', kutu: null, geri: [], ileri: [], sonDurum: null, pmiSec: null };
 const pmiIliskiMat = new THREE.LineBasicMaterial({ color: PMI_SECILI, depthTest: false, transparent: true, opacity: 0.95 });
 
 // ---------------------------------------------------------------- yazı dokusu
@@ -6759,7 +6778,7 @@ function pmiTemizle() {
 // PDF kapanınca: her şey sıfırlanır (kaydedilmemiş çalışma cihazda saklıdır)
 function mbdSifirla() {
   const kayitsiz = window.mbdKaydedilmemis();
-  pmiTemizle(); M.balonlar = []; M.sonrakiNo = 1; M.kayitli = ''; M.anahtar = ''; M.yuklendi = false; M.kaynak = 'pdf'; M.ad = ''; mbdBarYaz(); listeCiz3(); balonCiz();
+  pmiTemizle(); M.balonlar = []; M.sonrakiNo = 1; M.kayitli = ''; M.anahtar = ''; M.yuklendi = false; M.kaynak = 'pdf'; M.ad = ''; M.geri = []; M.ileri = []; M.sonDurum = null; M.pmiSec = null; $('pmiKart').classList.remove('acik'); mbdBarYaz(); listeCiz3(); balonCiz();
   if (kayitsiz) bildir('Kaydedilmemiş PMI balonları bu cihazda saklandı; PDF\'i tekrar açınca geri yükleyebilirsin.', 4500);
 }
 window.mbdAcikMi = () => M.acik;
@@ -6800,6 +6819,7 @@ function pmiKur(liste, olcek) {
   pmiGrup.updateMatrixWorld(true); const kb = new THREE.Box3(); const gk = new THREE.Box3();
   pmiGrup.traverse(c => { if (c.geometry && !c.userData.iliski) { if (!c.geometry.boundingBox) c.geometry.computeBoundingBox(); kb.union(gk.copy(c.geometry.boundingBox).applyMatrix4(c.matrixWorld)); } });
   M.pmi.forEach(p => kb.expandByPoint(new V3(...p.tut))); M.kutu = kb.isEmpty() ? null : kb;
+  pmiDurumYukle(); durumSifirla3();
   if (window.kirpmaGecersiz) kirpmaGecersiz(); ciz();
 }
 function pmiRenk(i, secili) {
@@ -6835,6 +6855,7 @@ function yaziKoseleri(y) {
   return [[b.min.x, b.min.y], [b.max.x, b.min.y], [b.max.x, b.max.y], [b.min.x, b.max.y]].map(([x, y2]) => gV.set(x, y2, 0).applyMatrix4(me.matrixWorld).toArray());
 }
 function pmiBul(x, y, esik = 22) {
+  if (!pmiGrup.visible) return null;
   let en = null, enD = esik;
   M.pmi.forEach((p, i) => {
     for (const yz of p.yazilar) {
@@ -6860,7 +6881,7 @@ const SVGNS3 = 'http://www.w3.org/2000/svg';
 const balonKatman = document.createElementNS(SVGNS3, 'svg'); balonKatman.id = 'mbdKatman'; sahneEl.appendChild(balonKatman);
 const BALON_R = 13;
 function balonEkranYeri(b) {
-  const p = M.pmi.find(q => q.anahtar === b.pmi); if (!p) return null;
+  const p = M.pmi.find(q => q.anahtar === b.pmi); if (!p || p.gizli || p.silindi) return null;
   const t = ekranNokta(...p.tut); if (t[2] > 1) return null;
   const r = sahneEl.getBoundingClientRect(); const ux = t[0] - r.left, uy = t[1] - r.top;
   return { ux, uy, bx: ux + b.dx, by: uy + b.dy };
@@ -6887,7 +6908,34 @@ function balonBul(x, y) {
 
 // ---------------------------------------------------------------- balon işlemleri
 const durum3 = () => JSON.stringify([M.balonlar.map(({ _ekran, ...b }) => b), M.sonrakiNo]);
-function degisti3() { M.balonlar.forEach(b => { b.dx = Math.round(b.dx); b.dy = Math.round(b.dy); }); mbdBarYaz(); listeCiz3(); balonCiz(); kurtarmaYaz3(); }
+// PMI gizle / sil durumu + geri al / yinele (balon işlemleri de dahil)
+const pmiDurum = () => JSON.stringify([M.pmi.filter(p => p.gizli).map(p => p.anahtar), M.pmi.filter(p => p.silindi).map(p => p.anahtar)]);
+const tamDurum = () => JSON.stringify([durum3(), pmiDurum()]);
+function tamYukle(t) {
+  const [d, pd] = JSON.parse(t); const [bl, nx] = JSON.parse(d); const [g, sl] = JSON.parse(pd);
+  M.balonlar = bl; M.sonrakiNo = nx; const G = new Set(g), S = new Set(sl);
+  M.pmi.forEach(p => { p.gizli = G.has(p.anahtar); p.silindi = S.has(p.anahtar); });
+  if (M.secili && !M.balonlar.includes(M.secili)) M.secili = null;
+}
+function pmiGorunurluk() {
+  M.pmi.forEach(p => { if (p.nesne) p.nesne.visible = !p.gizli && !p.silindi; });
+  if (M.pmiSec != null) { const p = M.pmi[M.pmiSec]; if (!p || p.gizli || p.silindi) pmiSecimi(null); }
+}
+function pmiDurumKaydet() { if (!M.anahtar) return; try { localStorage.setItem(M.anahtar + ':pmi', pmiDurum()); } catch (e) {} }
+function pmiDurumYukle() { if (!M.anahtar) return; let v = null; try { v = JSON.parse(localStorage.getItem(M.anahtar + ':pmi') || 'null'); } catch (e) {} if (!v) return;
+  const G = new Set(v[0] || []), S = new Set(v[1] || []); M.pmi.forEach(p => { p.gizli = G.has(p.anahtar); p.silindi = S.has(p.anahtar); }); pmiGorunurluk(); }
+function degisti3() {
+  M.balonlar.forEach(b => { b.dx = Math.round(b.dx); b.dy = Math.round(b.dy); });
+  const yeni = tamDurum(); if (M.sonDurum != null && yeni !== M.sonDurum) { M.geri.push(M.sonDurum); if (M.geri.length > 200) M.geri.shift(); M.ileri = []; } M.sonDurum = yeni;
+  pmiGorunurluk(); pmiDurumKaydet(); mbdBarYaz(); listeCiz3(); balonCiz(); kurtarmaYaz3(); ciz();
+}
+function geriAl3(ileri) {
+  const a = ileri ? M.ileri : M.geri, b = ileri ? M.geri : M.ileri; if (!a.length) return false;
+  b.push(M.sonDurum); const t = a.pop(); tamYukle(t); M.sonDurum = t;
+  pmiGorunurluk(); pmiDurumKaydet(); mbdBarYaz(); listeCiz3(); balonCiz(); secimKarti3(); kurtarmaYaz3(); ciz();
+  bildir(ileri ? 'Yinelendi' : 'Geri alındı', 900); return true;
+}
+function durumSifirla3() { M.geri = []; M.ileri = []; M.sonDurum = tamDurum(); }
 function varsayilanKonum(p) {   // balonu PMI'nin ekranda boş tarafına koy
   const t = ekranNokta(...p.tut); const r = sahneEl.getBoundingClientRect();
   const sx = t[0] - r.left < r.width / 2 ? -1 : 1;
@@ -6921,7 +6969,7 @@ function pmiDokun(x, y) {
   const b = balonEkle(i); degisti3(); sec3(b);
 }
 function otomatik() {
-  const bos = M.pmi.map((p, i) => i).filter(i => !M.balonlar.some(b => b.pmi === M.pmi[i].anahtar) && /olcu|gdt/.test(M.pmi[i].tur));
+  const bos = M.pmi.map((p, i) => i).filter(i => !M.pmi[i].gizli && !M.pmi[i].silindi && !M.balonlar.some(b => b.pmi === M.pmi[i].anahtar) && /olcu|gdt/.test(M.pmi[i].tur));
   if (!bos.length) { bildir('Balonlanmamış ölçü / GD&T kalmadı. Datum ve notlara dokunarak tek tek balon ekleyebilirsin.', 4000); return; }
   // ekrandaki sıraya göre: yukarıdan aşağı, soldan sağa (bantlar hâlinde)
   const yer = i => ekranNokta(...M.pmi[i].tut);
@@ -6956,13 +7004,15 @@ async function yenidenNumarala() {
 function listeCiz3() {
   const L = $('mbdListeIc'); if (!L) return;
   const bal = [...M.balonlar].sort((a, b) => a.no - b.no);
-  const bosPmi = M.pmi.filter(p => !M.balonlar.some(b => b.pmi === p.anahtar));
+  const bosPmi = M.pmi.filter(p => !p.silindi && !M.balonlar.some(b => b.pmi === p.anahtar));
+  const gizliSay = M.pmi.filter(p => p.gizli && !p.silindi).length, silSay = M.pmi.filter(p => p.silindi).length;
   let s = bal.length ? '' : '<div class="bos">Henüz balon yok. Balon modunda PMI\'ye dokun ya da "Otomatik"e bas.</div>';
   for (const b of bal) s += `<div class="satir${M.pmi.some(p => p.anahtar === b.pmi) ? '' : ' soluk'}" data-b="${M.balonlar.indexOf(b)}"><span class="no" style="background:${BALON_RENK[b.tip]}">${b.no}</span><span class="m">${esc3(b.metin || b.ad || '(yazısız)')}</span><span class="t">${PMI_TUR_AD[b.tur] || ''}${M.kaynak === 'step' ? '' : ' · s.' + (+b.pmi.split(':')[0] + 1)}</span></div>`;
   if (bosPmi.length) {
-    s += `<div class="ara">BALONSUZ PMI (${bosPmi.length})</div>`;
-    for (const p of bosPmi) s += `<div class="satir soluk" data-p="${M.pmi.indexOf(p)}"><span class="no">–</span><span class="m">${esc3(p.metin || p.ad || '(yazısız)')}</span><span class="t">${PMI_TUR_AD[p.tur] || ''}</span></div>`;
+    s += `<div class="ara araD">BALONSUZ PMI (${bosPmi.length})${gizliSay ? `<button data-k="goster">Gizlileri göster (${gizliSay})</button>` : ''}</div>`;
+    for (const p of bosPmi) s += `<div class="satir soluk${p.gizli ? ' gizliP' : ''}" data-p="${M.pmi.indexOf(p)}"><span class="no">–</span><span class="m">${esc3(p.metin || p.ad || '(yazısız)')}</span><span class="t">${PMI_TUR_AD[p.tur] || ''}</span></div>`;
   }
+  if (silSay) s += `<div class="ara araD">SİLİNEN PMI (${silSay})<button data-k="geriGetir">Hepsini geri getir</button></div>`;
   L.innerHTML = s;
 }
 const esc3 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -7017,7 +7067,7 @@ async function pdftenYukle(p3) {
     const burada = M.balonlar.filter(b => M.pmi.some(p => p.anahtar === b.pmi)).length;
     bildir(`${M.balonlar.length} PMI balonu yüklendi${burada < M.balonlar.length ? ` (${burada} tanesi bu sayfada)` : ''}.`, 3500);
   }
-  M.kayitli = durum3(); mbdBarYaz(); listeCiz3(); balonCiz();
+  M.kayitli = durum3(); pmiDurumYukle(); durumSifirla3(); mbdBarYaz(); listeCiz3(); balonCiz();
   // kaydedilmemiş çalışma
   let k = null; try { k = JSON.parse(localStorage.getItem(M.anahtar) || 'null'); } catch (e) {}
   if (k && k.d !== M.kayitli) {
@@ -7037,7 +7087,8 @@ function mbdModu(ac) {
   if (M.acik) { if ($('kumpas').classList.contains('acik')) kumpasAc(false); secimTemizle(); if (!M.gorunur) pmiGoster(true); bildir('PMI\'ye dokun: balon ekle · Balona dokun: seç', 2600); }
   else { sec3(null); $('mbdListe').classList.remove('acik'); }
 }
-function pmiGoster(g) { M.gorunur = g; pmiGrup.visible = g; $('p3Pmi').classList.toggle('acik', g); balonCiz(); ciz(); }
+function pmiGoster(g) { M.gorunur = g; pmiGrup.visible = g; $('p3Pmi').classList.toggle('acik', g); if (!g) pmiSecimi(null); if (window.kirpmaGecersiz) kirpmaGecersiz(); balonCiz(); ciz(); }
+window.pmiHepsi = () => { if (!M.pmi.length) { bildir('Bu dosyada PMI yok.', 2000); return; } pmiGoster(!M.gorunur); bildir(M.gorunur ? 'PMI açık' : 'PMI gizli', 1200); };
 function mbdBarYaz() {
   const var_ = M.pmi.length > 0;
   $('p3Pmi').style.display = $('p3Mbd').style.display = var_ ? '' : 'none';
@@ -7062,7 +7113,10 @@ $('mbdSecSil').onclick = sil3; $('mbdSecTip').onclick = tipDegistir;
 $('mbdSecSol').onclick = () => balonKaydir(-1); $('mbdSecSag').onclick = () => balonKaydir(1);
 $('mbdSecYakin').onclick = () => uzat(1 / 1.35); $('mbdSecUzak').onclick = () => uzat(1.35);
 $('mbdListeIc').onclick = e => {
+  const kb = e.target.closest('button[data-k]');
+  if (kb) { if (kb.dataset.k === 'goster') M.pmi.forEach(p => p.gizli = false); else M.pmi.forEach(p => p.silindi = false); degisti3(); return; }
   const s = e.target.closest('.satir'); if (!s) return;
+  if (s.dataset.p != null && M.pmi[+s.dataset.p] && M.pmi[+s.dataset.p].gizli) { M.pmi[+s.dataset.p].gizli = false; degisti3(); }
   if (s.dataset.b != null) {
     const b = M.balonlar[+s.dataset.b]; const p = M.pmi.find(q => q.anahtar === b.pmi);
     if (!p) { bildir(M.kaynak === 'step' ? 'Bu balonun PMI\'si bu modelde yok.' : `Bu balon ${+b.pmi.split(':')[0] + 1}. sayfadaki modelde.`); return; }
@@ -7072,6 +7126,47 @@ $('mbdListeIc').onclick = e => {
   if (window.innerWidth < 700) $('mbdListe').classList.remove('acik');
 };
 const pmiKutusu = () => { pmiGrup.updateMatrixWorld(true); return new THREE.Box3().setFromObject(pmiGrup); };
+// ---------------------------------------------------------------- PMI seç · gizle (H) · sil (Del) · geri al (Ctrl+Z)
+function pmiSecimi(i) {
+  if (M.pmiSec != null && M.pmiSec !== i && M.pmi[M.pmiSec]) pmiRenk(M.pmiSec, !!(M.secili && M.secili.pmi === M.pmi[M.pmiSec].anahtar));
+  M.pmiSec = i; const k = $('pmiKart');
+  if (i == null || !M.pmi[i]) { M.pmiSec = null; k.classList.remove('acik'); ciz(); return; }
+  const p = M.pmi[i]; pmiRenk(i, true);
+  const b = M.balonlar.find(x => x.pmi === p.anahtar);
+  $('pmiKartAd').textContent = p.metin || p.ad || '(yazısız PMI)';
+  $('pmiKartBilgi').textContent = (PMI_TUR_AD[p.tur] || 'PMI') + (p.ad && p.metin ? ' · ' + p.ad : '') + (b ? ` · balon #${b.no}` : '');
+  $('pmiKartBalon').textContent = b ? `Balon #${b.no}` : 'Balonla';
+  k.classList.add('acik'); ciz();
+}
+function pmiSecDokun(x, y) {   // İnceleme'de PMI'ye dokununca seç; boşa dokununca bırak (parça seçimine devam)
+  if (!M.pmi.length || M.acik) return false;
+  const i = pmiBul(x, y);
+  if (i == null) { if (M.pmiSec != null) pmiSecimi(null); return false; }
+  window.secimTemizle && secimTemizle(); pmiSecimi(i); return true;
+}
+function pmiGizle(sil) {
+  const hedef = M.pmiSec != null ? M.pmi[M.pmiSec] : (M.secili ? M.pmi.find(p => p.anahtar === M.secili.pmi) : null); if (!hedef) return false;
+  const ad = hedef.metin || hedef.ad || 'PMI';
+  if (sil) { hedef.silindi = true; const bs = M.balonlar.filter(b => b.pmi === hedef.anahtar); M.balonlar = M.balonlar.filter(b => b.pmi !== hedef.anahtar); if (M.secili && bs.includes(M.secili)) M.secili = null; }
+  else hedef.gizli = true;
+  pmiSecimi(null); sec3(null); degisti3();
+  bildir(`${ad} ${sil ? 'silindi' : 'gizlendi'} · geri almak için Ctrl+Z`, 2200); return true;
+}
+$('pmiKartGizle').onclick = () => pmiGizle(false);
+$('pmiKartSil').onclick = () => pmiGizle(true);
+$('pmiKartOdak').onclick = () => { const p = M.pmi[M.pmiSec]; if (p) pmiyeOdaklan(p); };
+$('pmiKartBalon').onclick = () => { const i = M.pmiSec; if (i == null) return; const p = M.pmi[i]; let b = M.balonlar.find(x => x.pmi === p.anahtar); pmiSecimi(null); mbdModu(true); if (!b) { b = balonEkle(i); degisti3(); } sec3(b); };
+// klavye: Del / Backspace → sil, H → gizle, Ctrl+Z / Ctrl+Y → geri al / yinele (PMI ve balon işlemleri)
+window.pmiKlavye = (ne) => {
+  if (!M.pmi.length) return false;
+  if (ne === 'sil') { if (M.acik && M.secili && M.pmiSec == null) { sil3(); return true; } return pmiGizle(true); }
+  if (ne === 'gizle') return pmiGizle(false);
+  if (ne === 'geri') return geriAl3(false);
+  if (ne === 'ileri') return geriAl3(true);
+  return false;
+};
+window.pmiSecDokun = pmiSecDokun;
+window.pmiVarMi = () => M.pmi.length > 0;
 // ---------------------------------------------------------------- STEP (AP242) PMI
 // liste: stepKur'un hazırladığı öğeler. Balonlar dosya adı + PMI sayısına göre cihazda saklanır.
 async function stepPmiAc(liste, ad) {
@@ -7082,6 +7177,7 @@ async function stepPmiAc(liste, ad) {
   M.anahtar = 'hnlbalonstep:' + ad + ':' + liste.length;
   let v = null; try { v = JSON.parse(localStorage.getItem(M.anahtar + ':kayit') || 'null'); } catch (e) {}
   if (v) { M.balonlar = (v[0] || []).filter(b => b && b.pmi != null); M.sonrakiNo = v[1] || (Math.max(0, ...M.balonlar.map(b => b.no)) + 1); }
+  pmiDurumYukle(); durumSifirla3();
   M.kayitli = durum3(); mbdBarYaz(); listeCiz3(); balonCiz();
   let k = null; try { k = JSON.parse(localStorage.getItem(M.anahtar) || 'null'); } catch (e) {}
   if (k && k.d !== M.kayitli) {
@@ -19191,6 +19287,7 @@ $('camIc').addEventListener('click', e => {
     vekil('Kütle', 'Kütle özellikleri: ağırlık, hacim, ağırlık merkezi', 'M6 20h12l-2-11H8zM9.5 9a2.5 2.5 0 1 1 5 0', 'mKutle'),
     vekil('Kenar', 'Kenar çizgileri aç / kapat', IK.kafes, 'mKenar'),
     vekil('EOP', 'EOP: parça kenarı / trim tel eğrileri göster · gizle', 'M3 18c3-9 6-12 9-6s6 3 9-6M3 18h.01M21 6h.01', 'mEop'),
+    vekil('PMI', 'PMI (ölçü / GD&T / datum) hepsini göster · gizle', 'M4 6h10v6H4zM7 6v6M14 9h6M20 9v10M17 16l3 3 3-3', 'mPmi'),
     vekil('Resim', 'Görüntüyü kaydet (PNG)', IK.resim, 'mPng'),
     vekil('Düzenle', 'Bu STEP\'i Tasarım\'da düzenle', IK.taslak, 'mDuzenle')
   ]);
