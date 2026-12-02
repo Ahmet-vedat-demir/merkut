@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.3.0 (web)">
+<html lang="tr" data-surum="0.3.1 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -5391,7 +5391,23 @@ $('vUst').onclick = () => tumunuSigdir('ust'); $('vSag').onclick = () => tumunuS
 $('vGoster').onclick = () => { D.parcalar.forEach(p => p.gizli = false); gorunurlukUygula(); bildir('Tüm parçalar gösteriliyor'); };
 
 // ===================================================================== GÖRÜNÜRLÜK VE SEÇİM
+// İnceleme geri al: parça gizle / göster / izole adımları ve PMI / balon işlemleri tek sırada (Ctrl+Z)
+window.incelemeSira = [];
+let gorOnceki = '', gorGeriAliyor = false, gorIlk = null; const gorGeri = [];
+function parcaGeriAl() {
+  const t = gorGeri.pop(); if (t == null || t.length !== D.parcalar.length) return false;
+  gorGeriAliyor = true; D.parcalar.forEach((p, i) => p.gizli = t[i] === '1'); gorunurlukUygula(); gorGeriAliyor = false;
+  bildir('Geri alındı (parça görünürlüğü)', 1000); return true;
+}
+window.incelemeGeriAl = () => {
+  while (incelemeSira.length) { const son = incelemeSira.pop(); if (son === 'parca' ? parcaGeriAl() : (window.pmiKlavye && pmiKlavye('geri'))) return true; }
+  return false;
+};
 function gorunurlukUygula() {
+  const simdi = D.parcalar.map(p => p.gizli ? '1' : '0').join('');
+  if (simdi.length !== gorOnceki.length || D.parcalar[0] !== gorIlk) { gorGeri.length = 0; gorIlk = D.parcalar[0]; gorOnceki = '0'.repeat(simdi.length); }   // yeni dosya: başta hepsi görünür
+  if (simdi !== gorOnceki && !gorGeriAliyor) { gorGeri.push(gorOnceki); if (gorGeri.length > 100) gorGeri.shift(); incelemeSira.push('parca'); }
+  gorOnceki = simdi;
   kirpmaGecersiz();
   for (const p of D.parcalar) for (const o of p.nesneler) { o.visible = !p.gizli; if (o.userData.kenar) o.userData.kenar.visible = !p.gizli && D.kenar; }
   telGorunurluk(true);
@@ -5437,7 +5453,8 @@ function secimKarti() {
 const _secimKarti = secimKarti;
 secimKarti = function () { _secimKarti(); if ($('kutleKart').classList.contains('acik')) kutleYaz(); };
 $('sOdak').onclick = () => kutuyaOdaklan(gorunurKutu([...D.secili]));
-$('sGizle').onclick = () => { const s = [...D.secili]; const g = !s.every(p => p.gizli); s.forEach(p => p.gizli = g); if (g) secimTemizle(); gorunurlukUygula(); };
+$('sGizle').onclick = () => { const s = [...D.secili]; const g = !s.every(p => p.gizli); s.forEach(p => p.gizli = g); if (g) secimTemizle(); gorunurlukUygula();
+  if (g) bildir(D.parcalar.every(p => p.gizli) ? 'Model gizlendi · geri getirmek için Ctrl+Z ya da "Tümünü göster"' : `${s.length > 1 ? s.length + ' parça' : (s[0] && s[0].ad) || 'Parça'} gizlendi · Ctrl+Z ile geri al`, 2600); };
 let izoleOnce = null;
 $('sIzole').onclick = () => {
   const s = new Set(D.secili);
@@ -5769,7 +5786,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   const pmiK = !sk && !pd && window.pmiKlavye;   // İnceleme: PMI / balon işlemleri
-  if (ctrl && k === 'z' && !e.shiftKey) { if (pmiK ? pmiKlavye('geri') : tik(sk ? 'skGeri' : pd ? 'pGeri' : '')) e.preventDefault(); return; }
+  if (ctrl && k === 'z' && !e.shiftKey) { if ((!sk && !pd) ? window.incelemeGeriAl() : tik(sk ? 'skGeri' : pd ? 'pGeri' : '')) e.preventDefault(); return; }
   if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { if (pmiK ? pmiKlavye('ileri') : tik(sk ? 'skIleri' : pd ? 'pYinele' : '')) e.preventDefault(); return; }
   if (pmiK && !ctrl && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) { if (pmiKlavye('sil')) e.preventDefault(); return; }
   if (pmiK && !ctrl && !e.altKey && k === 'h') { if (pmiKlavye('gizle')) e.preventDefault(); return; }
@@ -6944,12 +6961,12 @@ function pmiDurumYukle() { if (!M.anahtar) return; let v = null; try { v = JSON.
   const G = new Set(v[0] || []), S = new Set(v[1] || []); M.pmi.forEach(p => { p.gizli = G.has(p.anahtar); p.silindi = S.has(p.anahtar); }); pmiGorunurluk(); }
 function degisti3() {
   M.balonlar.forEach(b => { b.dx = Math.round(b.dx); b.dy = Math.round(b.dy); });
-  const yeni = tamDurum(); if (M.sonDurum != null && yeni !== M.sonDurum) { M.geri.push(M.sonDurum); if (M.geri.length > 200) M.geri.shift(); M.ileri = []; } M.sonDurum = yeni;
+  const yeni = tamDurum(); if (M.sonDurum != null && yeni !== M.sonDurum) { M.geri.push(M.sonDurum); if (M.geri.length > 200) M.geri.shift(); M.ileri = []; if (window.incelemeSira) incelemeSira.push('pmi'); } M.sonDurum = yeni;
   pmiGorunurluk(); pmiDurumKaydet(); mbdBarYaz(); listeCiz3(); balonCiz(); kurtarmaYaz3(); ciz();
 }
 function geriAl3(ileri) {
   const a = ileri ? M.ileri : M.geri, b = ileri ? M.geri : M.ileri; if (!a.length) return false;
-  b.push(M.sonDurum); const t = a.pop(); tamYukle(t); M.sonDurum = t;
+  b.push(M.sonDurum); const t = a.pop(); tamYukle(t); M.sonDurum = t; if (ileri && window.incelemeSira) incelemeSira.push('pmi');
   pmiGorunurluk(); pmiDurumKaydet(); mbdBarYaz(); listeCiz3(); balonCiz(); secimKarti3(); kurtarmaYaz3(); ciz();
   bildir(ileri ? 'Yinelendi' : 'Geri alındı', 900); return true;
 }
@@ -7159,7 +7176,7 @@ function pmiSecimi(i) {
 }
 function pmiSecDokun(x, y) {   // İnceleme'de PMI'ye dokununca seç; boşa dokununca bırak (parça seçimine devam)
   if (!M.pmi.length || M.acik) return false;
-  const i = pmiBul(x, y);
+  const i = pmiBul(x, y, 32);
   if (i == null) { if (M.pmiSec != null) pmiSecimi(null); return false; }
   window.secimTemizle && secimTemizle(); pmiSecimi(i); return true;
 }
