@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.3.2 (web)">
+<html lang="tr" data-surum="0.3.3 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -6568,12 +6568,28 @@ const MY_BILGI_ALAN = [['pno', '1. Parça numarası', 'Part Number'], ['pad', '2
   ['prev', '5. Parça revizyonu', 'Part Revision Level'], ['cno', '6. Çizim numarası', 'Drawing Number'], ['crev', '7. Çizim revizyonu', 'Drawing Revision Level'], ['ek', '8. Ek değişiklikler', 'Additional Changes'],
   ['proses', '9. Üretim prosesi referansı', 'Manufacturing Process Reference'], ['kurulus', '10. Kuruluş adı', 'Organization Name'], ['tedarik', '11. Tedarikçi kodu', 'Supplier Code'], ['po', '12. Sipariş (PO) numarası', 'PO Number'],
   ['detay', '13. Detay / Montaj', 'Detail / Assembly'], ['tam', '14. Tam FAI / Kısmi FAI', 'Full FAI / Partial FAI'], ['hazir', '19. Hazırlayan', 'Prepared By'], ['tarih', '20. Tarih', 'Date']];
-function myBilgi() { let b = {}; try { b = JSON.parse(localStorage.getItem('hnlFaiBilgi') || '{}'); } catch (e) {} if (!b.tarih) b.tarih = new Date().toLocaleDateString('tr-TR'); if (!b.detay) b.detay = 'Detay'; if (!b.tam) b.tam = 'Tam FAI'; return b; }
-function myBilgiKaydet(b) { try { localStorage.setItem('hnlFaiBilgi', JSON.stringify(b)); } catch (e) {} }
+// Rapor bilgileri her belge / parça için ayrı tutulur. Kuruluş, tedarikçi kodu, hazırlayan ve genel tolerans son girilenden gelir;
+// parça adı / numarası açılan parçadan, tarih elle değiştirilmedikçe bugünün tarihi.
+const MY_ORTAK = ['kurulus', 'tedarik', 'hazir', 'gtol'];
+const myAnahtar = () => 'hnlFaiBilgi:' + ((MY.o && (MY.o.kimlik || MY.o.ad)) || '');
+function myBilgi() {
+  let b = null; try { b = JSON.parse(localStorage.getItem(myAnahtar()) || 'null'); } catch (e) {}
+  if (!b) {
+    let o = {}; try { o = JSON.parse(localStorage.getItem('hnlFaiOrtak') || localStorage.getItem('hnlFaiBilgi') || '{}') || {}; } catch (e) {}
+    b = {}; MY_ORTAK.forEach(k => { if (o[k]) b[k] = o[k]; });
+    if (MY.o) { if (MY.o.ad) b.pad = MY.o.ad.replace(/\.(pdf|stp|step|p21|stl|igs|iges|3dxml|hnlmsh|dxf)$/i, ''); if (MY.o.pno) b.pno = MY.o.pno; }
+  }
+  if (!b.tarih || !b.tarihElle) b.tarih = new Date().toLocaleDateString('tr-TR');
+  if (!b.detay) b.detay = 'Detay'; if (!b.tam) b.tam = 'Tam FAI'; return b;
+}
+function myBilgiKaydet(b) {
+  try { localStorage.setItem(myAnahtar(), JSON.stringify(b));
+    const o = {}; MY_ORTAK.forEach(k => { if (b[k]) o[k] = b[k]; }); localStorage.setItem('hnlFaiOrtak', JSON.stringify(o)); } catch (e) {}
+}
 
 function muayeneAc(o) {
   MY.o = o; const el = $('muayene'); el.classList.add('acik'); $('myBaslik').textContent = o.baslik || 'Muayene tablosu';
-  const B = myBilgi(); if (!B.pad && o.ad) { B.pad = o.ad.replace(/\.[^.]+$/, ''); myBilgiKaydet(B); }
+  const B = myBilgi();
   $('myBilgiIc').innerHTML = `<label class="myGtol"><span>Genel tolerans ±<small>Toleransı yazmayan ölçüler için (mm)</small></span><input data-k="gtol" inputmode="decimal" value="${myEsc(B.gtol || '')}" placeholder="ör. 0,1"></label>` + MY_BILGI_ALAN.map(([k, tr, en]) => `<label><span>${tr}<small>${en}</small></span><input data-k="${k}" value="${myEsc(B[k] || '')}"></label>`).join('');
   myCiz();
 }
@@ -6604,7 +6620,7 @@ $('myIc').addEventListener('click', e => {
   const btn = e.target.closest('[data-son]'); if (!btn) return; const row = btn.closest('.myS'); const b = MY.o.balonlar()[+row.dataset.i]; const f = myFai(b, MY.o.coz);
   f.elle = f.elle === '' ? 'uygun' : f.elle === 'uygun' ? 'red' : ''; MY.o.degisti && MY.o.degisti(); myCiz();
 });
-$('myBilgiIc').addEventListener('input', e => { const i = e.target.closest('input[data-k]'); if (!i) return; const B = myBilgi(); B[i.dataset.k] = i.value; myBilgiKaydet(B); if (i.dataset.k === 'gtol') { clearTimeout(MY.zg); MY.zg = setTimeout(myCiz, 300); } });
+$('myBilgiIc').addEventListener('input', e => { const i = e.target.closest('input[data-k]'); if (!i) return; const B = myBilgi(); B[i.dataset.k] = i.value; if (i.dataset.k === 'tarih') B.tarihElle = !!i.value; myBilgiKaydet(B); if (i.dataset.k === 'gtol') { clearTimeout(MY.zg); MY.zg = setTimeout(myCiz, 300); } });
 $('myKapat').onclick = () => { $('muayene').classList.remove('acik'); if (MY.o && MY.o.degisti) MY.o.degisti(); };
 function mySatirlar() {
   const o = MY.o; return o.balonlar().map(b => { const f = myFai(b, o.coz); const s = mySonuc(f); return { b, f, s, ger: f.ger != null ? f.ger : (b.metin || '') }; });
@@ -7179,7 +7195,8 @@ $('mbdTablo').onclick = async () => { if (!M.balonlar.length) { bildir('Önce PM
       if (r.i == null || r.i < 0 || r.i > sec.length) return; secP = r.i < sec.length ? sec[r.i] : null; }
   }
   const hepsi = parcaliMi() && secP == null;
-  muayeneAc({ baslik: (M.kaynak === 'step' ? 'Muayene tablosu (STEP PMI)' : 'Muayene tablosu (3D PDF)') + (secP != null && secP !== '' ? ' · ' + pAd(secP) : ''), ad: secP ? pAd(secP) : kaynakAd(), balonlar: () => M.balonlar.filter(b => secP == null || parcaOf(b) === secP).sort((a, b) => ([...new Set(M.pmi.map(p => p.parca || ''))].indexOf(parcaOf(a)) - [...new Set(M.pmi.map(p => p.parca || ''))].indexOf(parcaOf(b))) || a.no - b.no), coz: toleransCoz, konum: b => (hepsi ? pAd(parcaOf(b)) + ' · ' : '') + (M.kaynak === 'step' ? 'Model' : 'Sayfa ' + ((+String(b.pmi).split(':')[0]) + 1)) + ' · ' + (PMI_TUR_AD[b.tur] || ''), tasarim: b => b.tip === 'cmm' ? 'CMM' : 'Manuel', renk: b => BALON_RENK[b.tip] || '#1F5CDB', degisti: () => degisti3() }); };
+  const prc = secP ? M.pmi.find(p => (p.parca || '') === secP) : null; const dg = prc && prc.parcaNesne && prc.parcaNesne[0] && prc.parcaNesne[0].dugum;
+  muayeneAc({ kimlik: kaynakAd() + (secP ? '|' + secP : hepsi ? '|hepsi' : ''), pno: dg && dg.ref && dg.ref !== dg.ad ? dg.ref : '', baslik: (M.kaynak === 'step' ? 'Muayene tablosu (STEP PMI)' : 'Muayene tablosu (3D PDF)') + (secP != null && secP !== '' ? ' · ' + pAd(secP) : ''), ad: secP ? pAd(secP) : kaynakAd(), balonlar: () => M.balonlar.filter(b => secP == null || parcaOf(b) === secP).sort((a, b) => ([...new Set(M.pmi.map(p => p.parca || ''))].indexOf(parcaOf(a)) - [...new Set(M.pmi.map(p => p.parca || ''))].indexOf(parcaOf(b))) || a.no - b.no), coz: toleransCoz, konum: b => (hepsi ? pAd(parcaOf(b)) + ' · ' : '') + (M.kaynak === 'step' ? 'Model' : 'Sayfa ' + ((+String(b.pmi).split(':')[0]) + 1)) + ' · ' + (PMI_TUR_AD[b.tur] || ''), tasarim: b => b.tip === 'cmm' ? 'CMM' : 'Manuel', renk: b => BALON_RENK[b.tip] || '#1F5CDB', degisti: () => degisti3() }); };
 $('mbdYenidenNo').onclick = yenidenNumarala;
 $('mbdKapat').onclick = () => mbdModu(false);
 $('mbdSecNo').onclick = numaraDegistir; $('mbdSecNoD').onclick = numaraDegistir;
