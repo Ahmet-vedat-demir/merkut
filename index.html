@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.3.3 (web)">
+<html lang="tr" data-surum="0.3.4 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -391,6 +391,9 @@ body.camAcik #bildirim{bottom:calc(var(--camPx,var(--alt)) + 10px)}
 #secim.acik{display:block}
 #pmiKart{position:fixed;left:10px;right:10px;bottom:calc(var(--alt) + 10px);max-width:440px;background:rgba(13,29,51,.97);border:1px solid var(--kenar);border-left:3px solid #7FD3FF;border-radius:12px;padding:10px 12px;z-index:17;display:none}
 #pmiKart.acik{display:block}
+#modelGeri{position:fixed;left:50%;top:calc(var(--ust) + 64px);transform:translateX(-50%);z-index:40;background:#E8364B;color:#fff;border:0;border-radius:20px;padding:9px 18px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.4);cursor:pointer}
+#kutuSecim{position:fixed;z-index:60;pointer-events:none;display:none;border:1.5px solid #2EC4C6;background:rgba(46,196,198,.10)}
+#kutuSecim.kesen{border-style:dashed;border-color:#8BD17C;background:rgba(139,209,124,.10)}
 #pmiKart .ad{font-weight:700;color:#7FD3FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #pmiKart .bilgi{color:var(--soluk);font-size:12px;margin:3px 0 8px}
 #pmiKart .eylem{display:flex;gap:6px;flex-wrap:wrap}
@@ -4560,7 +4563,7 @@ function kirpmaAyarla() {
   const imza = D.parcalar.length + ':' + model.children.length + ':' + gz + ':' + tg + ':' + (pk ? 'p' : '');
   if (!kirpKutu || imza !== kirpImza) {
     kirpImza = imza; const k = new THREE.Box3(); const g = new THREE.Box3();
-    for (const p of D.parcalar) if (!p.gizli) for (const o of p.nesneler) if (o.geometry && o.geometry.boundingBox) k.union(g.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+    for (const p of D.parcalar) if (!p.gizli) for (const o of p.nesneler) if (o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); k.union(g.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); }
     for (const o of telGrup.children) if (o.visible) k.union(g.copy(o.geometry.boundingBox));
     if (pk) k.union(pk);
     if (k.isEmpty()) model.traverse(o => { if (o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); k.union(g.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });
@@ -5423,6 +5426,9 @@ function gorunurlukUygula() {
   for (const p of D.parcalar) for (const o of p.nesneler) { o.visible = !p.gizli; if (o.userData.kenar) o.userData.kenar.visible = !p.gizli && D.kenar; }
   telGorunurluk(true);
   if (window.pmiParcaUygula) pmiParcaUygula();
+  { const h = D.parcalar.length > 0 && D.parcalar.every(p => p.gizli); let b = $('modelGeri');
+    if (h && !b) { b = document.createElement('button'); b.id = 'modelGeri'; b.textContent = 'Model gizli · göster'; b.onclick = () => $('vGoster').click(); document.body.appendChild(b); }
+    if (b) b.style.display = h ? '' : 'none'; }
   agacYenile(); ciz();
 }
 // EOP görünürlüğü: genel anahtar · düğüm gizli mi · parçaları gizliyse onunla gizlenir · izolasyonda yalnız-tel düğümler gizlenir
@@ -5486,6 +5492,39 @@ renderer.domElement.addEventListener('pointerup', e => {
   const simdi = performance.now(); const cift = simdi - sonDokunma < 320; sonDokunma = simdi;
   dokun(e.clientX, e.clientY, cift, e.ctrlKey || e.metaKey || e.shiftKey);
 });
+// Sağ tuş basılı sürükle: kutu ile toplu seçim (PMI varsa PMI'ler, yoksa parçalar). Soldan sağa: içinde kalanlar,
+// sağdan sola: değenler. Ctrl/Shift: seçime ekle. Sağ tuşu döndürmeye ayrılmış fare düzeninde Shift+Sağ.
+(function () {
+  const kutu = document.createElement('div'); kutu.id = 'kutuSecim'; document.body.appendChild(kutu);
+  let K = null;
+  const izin = e => {
+    if (e.pointerType !== 'mouse' || e.button !== 2 || e.buttons !== 2) return false;
+    if (window.camAcikMi && camAcikMi()) return false; if (window.pmiKutuIzin && !pmiKutuIzin()) return false;
+    if (!D.parcalar.length || D.tur === 'dxf') return false;
+    const f = (window.hnlAyar || {}).fare || 'merkut'; return f === 'sagDondur' ? e.shiftKey : true;
+  };
+  sahneEl.addEventListener('pointerdown', e => {
+    if (!izin(e)) return; e.stopPropagation(); e.preventDefault();
+    K = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, ekle: e.ctrlKey || e.metaKey || (e.shiftKey && (window.hnlAyar || {}).fare !== 'sagDondur'), surukle: false };
+    const hareket = ev => { K.x1 = ev.clientX; K.y1 = ev.clientY; if (!K.surukle && Math.hypot(K.x1 - K.x0, K.y1 - K.y0) > 5) K.surukle = true;
+      if (!K.surukle) return; const tam = K.x1 >= K.x0; kutu.className = tam ? 'tam' : 'kesen';
+      Object.assign(kutu.style, { display: 'block', left: Math.min(K.x0, K.x1) + 'px', top: Math.min(K.y0, K.y1) + 'px', width: Math.abs(K.x1 - K.x0) + 'px', height: Math.abs(K.y1 - K.y0) + 'px' }); };
+    const birak = ev => {
+      window.removeEventListener('pointermove', hareket, true); window.removeEventListener('pointerup', birak, true); kutu.style.display = 'none';
+      const k = K; K = null; if (!k || !k.surukle) return;
+      const R = [Math.min(k.x0, k.x1), Math.min(k.y0, k.y1), Math.max(k.x0, k.x1), Math.max(k.y0, k.y1)], tam = k.x1 >= k.x0;
+      const np = window.pmiKutuSec ? pmiKutuSec(R, tam, k.ekle) : 0;
+      if (np) { bildir(`${np} PMI seçildi · H: gizle · Del: sil · Esc: bırak`, 2200); return; }
+      const L = D.parcalar.filter(p => { if (p.gizli) return false; const b = gorunurKutu([p]); if (b.isEmpty()) return false; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const v = new V3();
+        for (let m = 0; m < 8; m++) { v.set(m & 1 ? b.max.x : b.min.x, m & 2 ? b.max.y : b.min.y, m & 4 ? b.max.z : b.min.z); const s = ekranaa(v); if (s[2] > 1) continue; x0 = Math.min(x0, s[0]); x1 = Math.max(x1, s[0]); y0 = Math.min(y0, s[1]); y1 = Math.max(y1, s[1]); }
+        if (x0 > x1) return false; return tam ? (x0 >= R[0] && x1 <= R[2] && y0 >= R[1] && y1 <= R[3]) : !(x1 < R[0] || x0 > R[2] || y1 < R[1] || y0 > R[3]); });
+      if (window.pmiKlavye) pmiKlavye('birak');
+      if (L.length) { secimYap(L, k.ekle); bildir(`${L.length} parça seçildi`, 1500); } else if (!k.ekle) secimTemizle();
+    };
+    window.addEventListener('pointermove', hareket, true); window.addEventListener('pointerup', birak, true);
+  }, true);
+  sahneEl.addEventListener('contextmenu', e => e.preventDefault());
+})();
 function ndc(x, y) { const r = renderer.domElement.getBoundingClientRect(); return new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); }
 function ekranaa(p) { const v = p.clone().project(kamera); const r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height, v.z]; }
 
@@ -5508,7 +5547,7 @@ function dokun(x, y, cift, ekle) {
   if ($('kumpas').classList.contains('acik')) { olcumDokun(x, y); return; }
   if (window.mbdAcikMi && mbdAcikMi() && !cift) { pmiDokun(x, y); return; }
   if (window.camAcikMi && camAcikMi() && !cift) { if (window.camDokun) camDokun(x, y); return; }   // CAM açıkken dokunma: yalnız UCS seçimi
-  if (!cift && window.pmiSecDokun && pmiSecDokun(x, y)) return;
+  if (!cift && window.pmiSecDokun && pmiSecDokun(x, y, ekle)) return;
   const p = parcaBul(x, y);
   if (cift) { if (p) kutuyaOdaklan(gorunurKutu([p])); else tumunuSigdir(); return; }
   if (p) { secimYap([p], ekle); agacaGit(p); } else secimTemizle();
@@ -5776,11 +5815,11 @@ document.querySelectorAll('#ayKalite button').forEach(b => b.onclick = e => { e.
 document.querySelectorAll('#ayTeget button').forEach(b => b.onclick = e => { e.preventDefault(); window.hnlAyar.teget = b.dataset.v; ayarKaydet(); tegetKenarUygula(); ayarlarYaz(); });
 $('ayBilgi').onclick = () => { $('ayarlar').classList.toggle('aciklamali'); $('ayBilgi').classList.toggle('acik'); };
 const FARE_ACIKLAMA = {
-  merkut: ['Merküt', 'Sol: döndür · Sağ/Orta: kaydır · Ctrl+Sol: kaydır · Shift+Sol: yakınlaş'],
-  ortaKaydir: ['Orta kaydırır', 'Orta: kaydır · Orta+Sol/Sağ basılı: döndür · Orta basılıyken Sol/Sağa tıkla-bırak, sonra sürükle: yakınlaş · Tekerlek: ağacı kaydırır (ağaç kapalıysa yakınlaşır) · Ctrl+Tekerlek: yakınlaş'],
-  ortaDondur: ['Orta döndürür', 'Orta: döndür · Ctrl+Orta: kaydır · Shift+Orta: yakınlaş'],
-  ortaDondurSag: ['Orta döndürür, Orta+Sağ kaydırır', 'Orta: döndür · Orta+Sağ veya Shift+Orta: kaydır · Orta+Sol veya Ctrl+Orta: yakınlaş'],
-  sagDondur: ['Sağ döndürür', 'Sağ: döndür · Orta veya Ctrl+Sağ: kaydır']
+  merkut: ['Merküt', 'Sol: döndür · Orta veya Ctrl+Sol: kaydır · Shift+Sol: yakınlaş · Sağ basılı sürükle: toplu seçim'],
+  ortaKaydir: ['Orta kaydırır', 'Orta: kaydır · Orta+Sol/Sağ basılı: döndür · Orta basılıyken Sol/Sağa tıkla-bırak, sonra sürükle: yakınlaş · Tekerlek: ağacı kaydırır (ağaç kapalıysa yakınlaşır) · Ctrl+Tekerlek: yakınlaş · Sağ basılı sürükle: toplu seçim'],
+  ortaDondur: ['Orta döndürür', 'Orta: döndür · Ctrl+Orta: kaydır · Shift+Orta: yakınlaş · Sağ basılı sürükle: toplu seçim'],
+  ortaDondurSag: ['Orta döndürür, Orta+Sağ kaydırır', 'Orta: döndür · Orta+Sağ veya Shift+Orta: kaydır · Orta+Sol veya Ctrl+Orta: yakınlaş · Sağ basılı sürükle: toplu seçim'],
+  sagDondur: ['Sağ döndürür', 'Sağ: döndür · Orta veya Ctrl+Sağ: kaydır · Shift+Sağ sürükle: toplu seçim']
 };
 document.querySelectorAll('#ayArayuz button').forEach(b => b.onclick = e => { e.preventDefault(); const A = window.hnlAyar; A.arayuz = b.dataset.v; ayarKaydet(); arayuzUygula(); ayarlarYaz(); });
 $('ayFare').onclick = () => { const s = Object.keys(FARE_ACIKLAMA); const A = window.hnlAyar; A.fare = s[(s.indexOf(A.fare || 'merkut') + 1) % s.length]; ayarKaydet(); ayarlarYaz(); };
@@ -5793,6 +5832,7 @@ document.addEventListener('keydown', e => {
   const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (e.key === 'Escape') {
     if (document.getElementById('ayarlar').classList.contains('acik')) { $('ayarlar').classList.remove('acik'); e.preventDefault(); return; }
+    if (!sk && !pd && window.pmiKlavye && pmiKlavye('birak')) { e.preventDefault(); return; }
     if (sk && window.parcaTest && window.parcaTest.skIptal) { window.parcaTest.skIptal(); e.preventDefault(); return; }
     if (pd && window.parcaTest && window.parcaTest.pdIptal) { window.parcaTest.pdIptal(); e.preventDefault(); return; }
     return;
@@ -6840,7 +6880,7 @@ function pmiTemizle() {
 // PDF kapanınca: her şey sıfırlanır (kaydedilmemiş çalışma cihazda saklıdır)
 function mbdSifirla() {
   const kayitsiz = window.mbdKaydedilmemis();
-  pmiTemizle(); M.balonlar = []; M.sonrakiNo = 1; M.kayitli = ''; M.anahtar = ''; M.yuklendi = false; M.kaynak = 'pdf'; M.ad = ''; M.geri = []; M.ileri = []; M.sonDurum = null; M.pmiSec = null; M.gorunumler = []; M.gorSec = null; $('pmiKart').classList.remove('acik'); $('p3GorMenu').classList.remove('acik'); mbdBarYaz(); listeCiz3(); balonCiz();
+  pmiTemizle(); M.balonlar = []; M.sonrakiNo = 1; M.kayitli = ''; M.anahtar = ''; M.yuklendi = false; M.kaynak = 'pdf'; M.ad = ''; M.geri = []; M.ileri = []; M.sonDurum = null; M.pmiSec = null; M.pmiSecler = []; M.gorunumler = []; M.gorSec = null; $('pmiKart').classList.remove('acik'); $('p3GorMenu').classList.remove('acik'); mbdBarYaz(); listeCiz3(); balonCiz();
   if (kayitsiz) bildir('Kaydedilmemiş PMI balonları bu cihazda saklandı; PDF\'i tekrar açınca geri yükleyebilirsin.', 4500);
 }
 window.mbdAcikMi = () => M.acik;
@@ -7218,39 +7258,76 @@ $('mbdListeIc').onclick = e => {
 };
 const pmiKutusu = () => { pmiGrup.updateMatrixWorld(true); return new THREE.Box3().setFromObject(pmiGrup); };
 // ---------------------------------------------------------------- PMI seç · gizle (H) · sil (Del) · geri al (Ctrl+Z)
-function pmiSecimi(i) {
-  if (M.pmiSec != null && M.pmiSec !== i && M.pmi[M.pmiSec]) pmiRenk(M.pmiSec, !!(M.secili && M.secili.pmi === M.pmi[M.pmiSec].anahtar));
-  M.pmiSec = i; const k = $('pmiKart');
-  if (i == null || !M.pmi[i]) { M.pmiSec = null; k.classList.remove('acik'); ciz(); return; }
-  const p = M.pmi[i]; pmiRenk(i, true);
-  const b = M.balonlar.find(x => x.pmi === p.anahtar);
-  $('pmiKartAd').textContent = p.metin || p.ad || '(yazısız PMI)';
-  $('pmiKartBilgi').textContent = (PMI_TUR_AD[p.tur] || 'PMI') + (p.ad && p.metin ? ' · ' + p.ad : '') + (b ? ` · balon #${b.no}` : '');
-  $('pmiKartBalon').textContent = b ? `Balon #${b.no}` : 'Balonla';
+// Seçim tek ya da çoklu (Ctrl+tık, sağ tuşla kutu): M.pmiSecler; M.pmiSec ilk seçili
+function pmiSecimiAyarla(liste) {
+  const eski = M.pmiSecler || []; liste = [...new Set(liste)].filter(i => M.pmi[i]);
+  eski.forEach(i => { if (!liste.includes(i) && M.pmi[i]) pmiRenk(i, !!(M.secili && M.secili.pmi === M.pmi[i].anahtar)); });
+  M.pmiSecler = liste; M.pmiSec = liste.length ? liste[0] : null; const k = $('pmiKart');
+  if (!liste.length) { k.classList.remove('acik'); ciz(); return; }
+  liste.forEach(i => pmiRenk(i, true));
+  if (liste.length === 1) {
+    const p = M.pmi[liste[0]]; const b = M.balonlar.find(x => x.pmi === p.anahtar);
+    $('pmiKartAd').textContent = p.metin || p.ad || '(yazısız PMI)';
+    $('pmiKartBilgi').textContent = (PMI_TUR_AD[p.tur] || 'PMI') + (p.ad && p.metin ? ' · ' + p.ad : '') + (p.parcaAd && parcaliMi() ? ' · ' + p.parcaAd : '') + (b ? ` · balon #${b.no}` : '');
+    $('pmiKartBalon').textContent = b ? `Balon #${b.no}` : 'Balonla';
+  } else {
+    const say = {}; liste.forEach(i => { const t = PMI_TUR_AD[M.pmi[i].tur] || 'PMI'; say[t] = (say[t] || 0) + 1; });
+    const bos = liste.filter(i => !M.balonlar.some(b => b.pmi === M.pmi[i].anahtar)).length;
+    $('pmiKartAd').textContent = `${liste.length} PMI seçili`;
+    $('pmiKartBilgi').textContent = Object.entries(say).map(([t, n]) => `${n} ${t.toLowerCase()}`).join(' · ') + ' · Ctrl+tık: ekle / çıkar';
+    $('pmiKartBalon').textContent = bos ? `Balonla (${bos})` : 'Balonlar';
+  }
   k.classList.add('acik'); ciz();
 }
-function pmiSecDokun(x, y) {   // İnceleme'de PMI'ye dokununca seç; boşa dokununca bırak (parça seçimine devam)
+function pmiSecimi(i) { pmiSecimiAyarla(i == null ? [] : [i]); }
+function pmiSecDokun(x, y, ekle) {   // İnceleme'de PMI'ye dokununca seç; boşa dokununca bırak (parça seçimine devam)
   if (!M.pmi.length || M.acik) return false;
   const i = pmiBul(x, y, 32);
-  if (i == null) { if (M.pmiSec != null) pmiSecimi(null); return false; }
-  window.secimTemizle && secimTemizle(); pmiSecimi(i); return true;
+  if (i == null) { if (M.pmiSec != null && !ekle) pmiSecimi(null); return false; }
+  window.secimTemizle && secimTemizle();
+  const L = M.pmiSecler || []; pmiSecimiAyarla(ekle ? (L.includes(i) ? L.filter(j => j !== i) : L.concat(i)) : [i]); return true;
 }
+// sağ tuşla kutu: tam (soldan sağa) = kutunun içinde kalanlar · kesişen (sağdan sola) = kutuya değenler
+function pmiEkranKutusu(p) {
+  if (!p._kutu) { const k = new THREE.Box3(), v = new V3(); for (const a of [p.segmentler || [], p.ucgenler || []]) for (let j = 0; j + 2 < a.length; j += 3) k.expandByPoint(v.set(a[j], a[j + 1], a[j + 2])); for (const c of p.cizgiler) for (let j = 0; j + 2 < c.length; j += 3) k.expandByPoint(v.set(c[j], c[j + 1], c[j + 2])); k.expandByPoint(v.set(...p.tut)); p._kutu = k; }
+  const k = p._kutu; const r = $('sahne').getBoundingClientRect(); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const v = new V3();
+  for (let m = 0; m < 8; m++) { v.set(m & 1 ? k.max.x : k.min.x, m & 2 ? k.max.y : k.min.y, m & 4 ? k.max.z : k.min.z).project(kamera); if (v.z > 1) continue; const x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return x0 > x1 ? null : [x0, y0, x1, y1];
+}
+window.pmiKutuSec = (R, tam, ekle) => {
+  if (!M.pmi.length || M.acik || !pmiGrup.visible) return 0;
+  const L = []; M.pmi.forEach((p, i) => { if (!p.nesne || !p.nesne.visible) return; const e = pmiEkranKutusu(p); if (!e) return;
+    const ic = tam ? (e[0] >= R[0] && e[2] <= R[2] && e[1] >= R[1] && e[3] <= R[3]) : !(e[2] < R[0] || e[0] > R[2] || e[3] < R[1] || e[1] > R[3]); if (ic) L.push(i); });
+  if (!L.length) return 0; window.secimTemizle && secimTemizle(); pmiSecimiAyarla(ekle ? (M.pmiSecler || []).concat(L) : L); return L.length;
+};
+window.pmiKutuIzin = () => !M.acik;
 function pmiGizle(sil) {
-  const hedef = M.pmiSec != null ? M.pmi[M.pmiSec] : (M.secili ? M.pmi.find(p => p.anahtar === M.secili.pmi) : null); if (!hedef) return false;
-  const ad = hedef.metin || hedef.ad || 'PMI';
-  if (sil) { hedef.silindi = true; const bs = M.balonlar.filter(b => b.pmi === hedef.anahtar); M.balonlar = M.balonlar.filter(b => b.pmi !== hedef.anahtar); if (M.secili && bs.includes(M.secili)) M.secili = null; }
-  else hedef.gizli = true;
+  const hedefler = (M.pmiSecler && M.pmiSecler.length) ? M.pmiSecler.map(i => M.pmi[i]).filter(Boolean) : (M.secili ? [M.pmi.find(p => p.anahtar === M.secili.pmi)].filter(Boolean) : []);
+  if (!hedefler.length) return false;
+  for (const hedef of hedefler) {
+    if (sil) { hedef.silindi = true; const bs = M.balonlar.filter(b => b.pmi === hedef.anahtar); M.balonlar = M.balonlar.filter(b => b.pmi !== hedef.anahtar); if (M.secili && bs.includes(M.secili)) M.secili = null; }
+    else hedef.gizli = true;
+  }
+  const ad = hedefler.length > 1 ? `${hedefler.length} PMI` : (hedefler[0].metin || hedefler[0].ad || 'PMI');
   pmiSecimi(null); sec3(null); degisti3();
   bildir(`${ad} ${sil ? 'silindi' : 'gizlendi'} · geri almak için Ctrl+Z`, 2200); return true;
 }
 $('pmiKartGizle').onclick = () => pmiGizle(false);
 $('pmiKartSil').onclick = () => pmiGizle(true);
-$('pmiKartOdak').onclick = () => { const p = M.pmi[M.pmiSec]; if (p) pmiyeOdaklan(p); };
-$('pmiKartBalon').onclick = () => { const i = M.pmiSec; if (i == null) return; const p = M.pmi[i]; let b = M.balonlar.find(x => x.pmi === p.anahtar); pmiSecimi(null); mbdModu(true); if (!b) { b = balonEkle(i); degisti3(); } sec3(b); };
+$('pmiKartOdak').onclick = () => {
+  const L = (M.pmiSecler || []).map(i => M.pmi[i]).filter(Boolean); if (!L.length) return; if (L.length === 1) { pmiyeOdaklan(L[0]); return; }
+  const k = new THREE.Box3(); L.forEach(p => { pmiEkranKutusu(p); if (p._kutu) k.union(p._kutu); if (p.iliski) for (let j = 0; j + 2 < p.iliski.length; j += 3) k.expandByPoint(new V3(p.iliski[j], p.iliski[j + 1], p.iliski[j + 2])); }); kutuyaOdaklan(k);
+};
+$('pmiKartBalon').onclick = () => {
+  const L = [...(M.pmiSecler || [])]; if (!L.length) return; pmiSecimi(null); mbdModu(true); let son = null, yeni = 0;
+  for (const i of L) { let b = M.balonlar.find(x => x.pmi === M.pmi[i].anahtar); if (!b) { b = balonEkle(i); yeni++; } son = b; }
+  if (yeni) degisti3(); sec3(L.length === 1 ? son : null); if (L.length > 1) bildir(yeni ? `${yeni} balon eklendi` : 'Seçilenlerin hepsi zaten balonlu', 1800);
+};
 // klavye: Del / Backspace → sil, H → gizle, Ctrl+Z / Ctrl+Y → geri al / yinele (PMI ve balon işlemleri)
 window.pmiKlavye = (ne) => {
   if (!M.pmi.length) return false;
   if (ne === 'sil') { if (M.acik && M.secili && M.pmiSec == null) { sil3(); return true; } return pmiGizle(true); }
+  if (ne === 'birak') { if (M.pmiSec == null) return false; pmiSecimi(null); return true; }
   if (ne === 'gizle') return pmiGizle(false);
   if (ne === 'geri') return geriAl3(false);
   if (ne === 'ileri') return geriAl3(true);
