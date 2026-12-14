@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.3.4 (web)">
+<html lang="tr" data-surum="0.3.5 (web)">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -362,6 +362,7 @@ body.camAcik #bildirim{bottom:calc(var(--camPx,var(--alt)) + 10px)}
 .dg .ok.acik svg{transform:rotate(90deg)}
 .dg .nok{width:10px;height:10px;border-radius:3px;flex:0 0 10px;margin-right:8px;border:1px solid rgba(255,255,255,.25)}
 .dg .ad{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.dg .ad .ek{margin-left:7px;color:var(--soluk);font-size:11.5px;font-weight:400}
 .dg .telR{display:inline-flex;flex:0 0 auto;margin-right:6px;color:#FF4FB8}.dg .telR svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .dg.gizli .telR{opacity:.45}
 .dg .goz{width:34px;height:34px;display:grid;place-items:center;color:var(--soluk);flex:0 0 34px}
@@ -2918,7 +2919,7 @@ function stepAgacCikar(metin) {
   const urun = new Map(), pdf = new Map(), pd = new Map(), nauo = [], pds = new Map(), sdr = new Map(), srr = new Map();
   for (const [id, e] of ent) {
     const t = e.tip;
-    if (t === 'PRODUCT') { const a = argumanlar(e.govde); urun.set(id, { ad: str(a[1]) || str(a[0]) || str(a[2]), aciklama: str(a[2]) }); }
+    if (t === 'PRODUCT') { const a = argumanlar(e.govde); const no = str(a[0]).replace(/^part[_ ]?number\s*=\s*/i, ''), isim = str(a[1]); urun.set(id, { ad: no || isim || str(a[2]), isim: isim && isim !== no ? isim : '', aciklama: str(a[2]) }); }
     else if (t.startsWith('PRODUCT_DEFINITION_FORMATION')) { const a = argumanlar(e.govde); pdf.set(id, ref(a[2])); }
     else if (t === 'PRODUCT_DEFINITION' || t === 'PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS') { const a = argumanlar(e.govde); pd.set(id, ref(a[2])); }
     else if (t === 'NEXT_ASSEMBLY_USAGE_OCCURRENCE') {
@@ -3335,9 +3336,20 @@ function stepAgacCikar(metin) {
   }
   const kokler = [...pd.keys()].filter(p => !altlar.has(p)).sort((a, b) => a - b);
   const sayCache = new Map();
+  // Görünen ad: PRODUCT kimliği (parça numarası: standart ya da detay kodu). Örnek adı yalnızca parça numarasından
+  // türemişse (Civata.2) önde; değilse (eski "Part1.3", özel ad) yanında soluk. PRODUCT adı (adlandırma) da soluk.
+  function adSec(ornek, parcaNo) {
+    if (!ornek) return [parcaNo || 'Adsız', ''];
+    if (!parcaNo || ornek === parcaNo) return [ornek, ''];
+    const m = /^(.*)\.(\d+)$/.exec(ornek);
+    if (m && m[1] === parcaNo) return [ornek, ''];
+    return [parcaNo, ornek];   // parça numarası (standart / detay kodu) her zaman önde; örnek adı yanında soluk
+  }
   function dugum(pdId, ad, derinlik, M) {
     const u = urun.get(pdf.get(pd.get(pdId))) || { ad: '', aciklama: '' };
-    const n = { ad: ad || u.ad || 'Adsız', ref: u.ad, cocuklar: [], govde: 0 };
+    const [gorAd, ek0] = adSec(ad, u.ad);
+    const ek = [ek0, u.isim && u.isim !== gorAd ? u.isim : ''].filter(Boolean).join(' · ');
+    const n = { ad: gorAd, ek, ref: u.ad, isim: u.isim || '', cocuklar: [], govde: 0 };
     const c = cocuk.get(pdId) || [];
     if (c.length && derinlik < 60) for (const k of c) n.cocuklar.push(dugum(k.alt, k.ad, derinlik + 1, telVar ? carp(M, telDonusum(k.id, k.alt)) : M));
     else { if (!sayCache.has(pdId)) sayCache.set(pdId, govdeSay(pdId)); n.govde = sayCache.get(pdId); const ga = govdeAd.get(pdId); if (n.govde > 1 && ga && ga.some(Boolean)) n.govdeAd = ga; }
@@ -4787,7 +4799,7 @@ function stepKur(s) {
   if (s.agac && toplam === sira.length && (toplam > 0 || telAgac.length)) {
     let k = 0;
     const kur = (n, ust) => {
-      const d = { ad: n.ad, ref: n.ref, cocuklar: [], parcalar: [], ust };
+      const d = { ad: n.ad, ek: n.ek || '', ref: n.ref, isim: n.isim || '', cocuklar: [], parcalar: [], ust };
       if (n.cocuklar.length) n.cocuklar.forEach(c => d.cocuklar.push(kur(c, d)));
       else for (let j = 0; j < n.govde; j++) d.parcalar.push(parcaOlustur(n.govde > 1 ? (n.govdeAd && n.govdeAd[j] ? `${n.ad} · ${n.govdeAd[j]}` : `${n.ad} (${j + 1})`) : n.ad, [meshObj[sira[k++]]], d));
       if (n.tel && n.tel.length) d.tel = telNesne(n.tel, d);
@@ -4829,7 +4841,7 @@ function stepKur(s) {
     if (!d) { const a = o.iliski.length ? o.iliski : o.seg; if (!a.length) return null; const c = new V3(); for (let i = 0; i + 2 < a.length; i += 3) c.x += a[i], c.y += a[i + 1], c.z += a[i + 2]; c.multiplyScalar(3 / a.length);
       let en = null, ev = Infinity; for (const { p, k } of parcaKutu) { if (k.isEmpty() || !k.clone().expandByScalar(0.5).containsPoint(c)) continue; const v = k.getSize(new V3()); const h = v.x * v.y * v.z; if (h < ev) { ev = h; en = p; } }
       return en ? { anahtar: en.ad + '#' + D.parcalar.indexOf(en), ad: en.ad, parcalar: [en] } : null; }
-    const yol = []; for (let x = d; x; x = x.ust) yol.unshift(x.ad); return { anahtar: yol.join('/'), ad: d.ad, parcalar: dugumParcalari(d) };
+    const yol = []; for (let x = d; x; x = x.ust) yol.unshift(x.ad + (x.ust ? '#' + x.ust.cocuklar.indexOf(x) : '')); return { anahtar: yol.join('/'), ad: d.ad, parcalar: dugumParcalari(d) };
   };
   if (pmiHam.length && window.stepPmiAc) {
     const liste = pmiHam.map(o => {
@@ -5585,14 +5597,15 @@ function agacYenileHemen() {
     const d = document.createElement('div'); d.className = 'dg' + (opts.secili ? ' secili' : '') + (opts.gizli ? ' gizli' : '');
     d.style.paddingLeft = (4 + derinlik * 14) + 'px';
     d.innerHTML = `<span class="ok ${opts.acik ? 'acik' : ''}" style="${opts.yaprak ? 'visibility:hidden' : ''}">${SVG_OK}</span>${opts.renk ? `<span class="nok" style="background:${opts.renk}"></span>` : ''}<span class="ad"></span><span class="goz">${opts.gizli ? SVG_GIZLI : SVG_GOZ}</span>`;
-    d.querySelector('.ad').textContent = ad; frag.appendChild(d); sayac++; return d;
+    d.querySelector('.ad').textContent = ad; if (opts.ek) { const e = document.createElement('small'); e.className = 'ek'; e.textContent = opts.ek; d.querySelector('.ad').appendChild(e); }
+    frag.appendChild(d); sayac++; return d;
   };
   const gez = (dg, derinlik) => {
     if (dg.ust && !dg.cocuklar.length && dg.parcalar.length === 1) { parcaSatiri(dg.parcalar[0], derinlik); return; }
     const tum = dugumParcalari(dg); const tel = dugumTelleri(dg);
     const gizli = tum.length ? tum.every(p => p.gizli) : !!(tel.length && tel.every(d => d.telGizli)); const sec = tum.length && tum.every(p => D.secili.has(p));
     const acik = acikDugum.has(dg);
-    const el = satir(dg.ad, derinlik, { acik, gizli, secili: sec, yaprak: !dg.cocuklar.length && !dg.parcalar.length });
+    const el = satir(dg.ad, derinlik, { acik, gizli, secili: sec, yaprak: !dg.cocuklar.length && !dg.parcalar.length, ek: dg.ek });
     if (dg.tel) telRozet(el);
     el.querySelector('.ok').onclick = ev => { ev.stopPropagation(); acik ? acikDugum.delete(dg) : acikDugum.add(dg); agacYenile(); };
     el.querySelector('.goz').onclick = ev => { ev.stopPropagation(); tum.forEach(p => p.gizli = !gizli); tel.forEach(d => d.telGizli = !gizli); gorunurlukUygula(); };
@@ -5605,7 +5618,7 @@ function agacYenileHemen() {
   const parcaSatiri = (p, derinlik) => {
     if (sayac > 4000) return;
     const o = p.nesneler[0]; const renk = p.ozelRenk ? hexStr(p.ozelRenk) : hexStr(o.userData.renk);
-    const el = satir(p.ad, derinlik, { yaprak: true, renk, gizli: p.gizli, secili: D.secili.has(p) });
+    const el = satir(p.ad, derinlik, { yaprak: true, renk, gizli: p.gizli, secili: D.secili.has(p), ek: p.dugum && p.dugum.parcalar.length === 1 ? p.dugum.ek : '' });
     el.dataset.p = p.id; if (p.dugum && p.dugum.tel && p.dugum.parcalar.length === 1 && !p.dugum.cocuklar.length) telRozet(el);
     el.querySelector('.goz').onclick = ev => { ev.stopPropagation(); p.gizli = !p.gizli; gorunurlukUygula(); };
     el.onclick = () => { secimYap([p], false); };
@@ -6617,7 +6630,7 @@ function myBilgi() {
   if (!b) {
     let o = {}; try { o = JSON.parse(localStorage.getItem('hnlFaiOrtak') || localStorage.getItem('hnlFaiBilgi') || '{}') || {}; } catch (e) {}
     b = {}; MY_ORTAK.forEach(k => { if (o[k]) b[k] = o[k]; });
-    if (MY.o) { if (MY.o.ad) b.pad = MY.o.ad.replace(/\.(pdf|stp|step|p21|stl|igs|iges|3dxml|hnlmsh|dxf)$/i, ''); if (MY.o.pno) b.pno = MY.o.pno; }
+    if (MY.o) { if (MY.o.padi) b.pad = MY.o.padi; else if (MY.o.ad) b.pad = MY.o.ad.replace(/\.(pdf|stp|step|p21|stl|igs|iges|3dxml|hnlmsh|dxf)$/i, ''); if (MY.o.pno) b.pno = MY.o.pno; }
   }
   if (!b.tarih || !b.tarihElle) b.tarih = new Date().toLocaleDateString('tr-TR');
   if (!b.detay) b.detay = 'Detay'; if (!b.tam) b.tam = 'Tam FAI'; return b;
@@ -7236,7 +7249,7 @@ $('mbdTablo').onclick = async () => { if (!M.balonlar.length) { bildir('Önce PM
   }
   const hepsi = parcaliMi() && secP == null;
   const prc = secP ? M.pmi.find(p => (p.parca || '') === secP) : null; const dg = prc && prc.parcaNesne && prc.parcaNesne[0] && prc.parcaNesne[0].dugum;
-  muayeneAc({ kimlik: kaynakAd() + (secP ? '|' + secP : hepsi ? '|hepsi' : ''), pno: dg && dg.ref && dg.ref !== dg.ad ? dg.ref : '', baslik: (M.kaynak === 'step' ? 'Muayene tablosu (STEP PMI)' : 'Muayene tablosu (3D PDF)') + (secP != null && secP !== '' ? ' · ' + pAd(secP) : ''), ad: secP ? pAd(secP) : kaynakAd(), balonlar: () => M.balonlar.filter(b => secP == null || parcaOf(b) === secP).sort((a, b) => ([...new Set(M.pmi.map(p => p.parca || ''))].indexOf(parcaOf(a)) - [...new Set(M.pmi.map(p => p.parca || ''))].indexOf(parcaOf(b))) || a.no - b.no), coz: toleransCoz, konum: b => (hepsi ? pAd(parcaOf(b)) + ' · ' : '') + (M.kaynak === 'step' ? 'Model' : 'Sayfa ' + ((+String(b.pmi).split(':')[0]) + 1)) + ' · ' + (PMI_TUR_AD[b.tur] || ''), tasarim: b => b.tip === 'cmm' ? 'CMM' : 'Manuel', renk: b => BALON_RENK[b.tip] || '#1F5CDB', degisti: () => degisti3() }); };
+  muayeneAc({ kimlik: kaynakAd() + (secP ? '|' + secP : hepsi ? '|hepsi' : ''), pno: dg && dg.ref ? dg.ref : '', padi: dg && dg.isim ? dg.isim : '', baslik: (M.kaynak === 'step' ? 'Muayene tablosu (STEP PMI)' : 'Muayene tablosu (3D PDF)') + (secP != null && secP !== '' ? ' · ' + pAd(secP) : ''), ad: secP ? pAd(secP) : kaynakAd(), balonlar: () => M.balonlar.filter(b => secP == null || parcaOf(b) === secP).sort((a, b) => ([...new Set(M.pmi.map(p => p.parca || ''))].indexOf(parcaOf(a)) - [...new Set(M.pmi.map(p => p.parca || ''))].indexOf(parcaOf(b))) || a.no - b.no), coz: toleransCoz, konum: b => (hepsi ? pAd(parcaOf(b)) + ' · ' : '') + (M.kaynak === 'step' ? 'Model' : 'Sayfa ' + ((+String(b.pmi).split(':')[0]) + 1)) + ' · ' + (PMI_TUR_AD[b.tur] || ''), tasarim: b => b.tip === 'cmm' ? 'CMM' : 'Manuel', renk: b => BALON_RENK[b.tip] || '#1F5CDB', degisti: () => degisti3() }); };
 $('mbdYenidenNo').onclick = yenidenNumarala;
 $('mbdKapat').onclick = () => mbdModu(false);
 $('mbdSecNo').onclick = numaraDegistir; $('mbdSecNoD').onclick = numaraDegistir;
