@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-surum="0.3.6 (web)">
+<html lang="tr" data-surum="0.3.7 (web)">
 <head>
 <style id="girisKilitStil">
 html.kilit body>*:not(#girisKilit){display:none!important}
@@ -13,11 +13,11 @@ html.kilit body>*:not(#girisKilit){display:none!important}
 </style>
 <script>
 (function () {
-  // Web sürümü için tek şifreli giriş (APK ve yerel test kopyasında atlanır). Şifrenin kendisi değil, karması tutulur.
-  var K = '2af5c55df3fe20c16b73c08113249eed2a39c64715035ea0b403eaa17d6368d9', A = 'hnlGiris';
+  // Web sürümü için tek şifreli giriş: her açılış / yenilemede sorulur (APK ve yerel test kopyasında atlanır). Şifrenin kendisi değil, karması tutulur.
+  var K = '2af5c55df3fe20c16b73c08113249eed2a39c64715035ea0b403eaa17d6368d9';
   var h = location.hostname;
   if (location.protocol === 'file:' || h === 'localhost' || h === '127.0.0.1' || h === 'appassets.androidplatform.net' || window.HunelAndroid) return;
-  try { if (localStorage.getItem(A) === K) return; } catch (e) {}
+  try { localStorage.removeItem('hnlGiris'); } catch (e) {}
   document.documentElement.classList.add('kilit');
   function karma(t) {
     return crypto.subtle.digest('SHA-256', new TextEncoder().encode('merkut-giris:' + t)).then(function (b) {
@@ -35,7 +35,6 @@ html.kilit body>*:not(#girisKilit){display:none!important}
       e.preventDefault();
       karma(g.value).then(function (x) {
         if (x === K) {
-          try { localStorage.setItem(A, K); } catch (e2) {}
           d.remove(); document.documentElement.classList.remove('kilit');
           window.dispatchEvent(new Event('resize'));
         } else { d.classList.remove('hata'); void d.offsetWidth; d.classList.add('hata'); g.value = ''; g.focus(); }
