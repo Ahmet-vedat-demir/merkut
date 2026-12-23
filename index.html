@@ -1,6 +1,51 @@
 <!doctype html>
-<html lang="tr" data-surum="0.3.5 (web)">
+<html lang="tr" data-surum="0.3.6 (web)">
 <head>
+<style id="girisKilitStil">
+html.kilit body>*:not(#girisKilit){display:none!important}
+#girisKilit{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#0A1628;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#girisKilit form{display:flex;flex-direction:column;align-items:center;gap:18px}
+#girisKilit .kutu{display:flex;align-items:center;background:#13233d;border:1px solid #2a4064;border-radius:12px;overflow:hidden}
+#girisKilit input{width:220px;padding:13px 14px;background:transparent;border:0;outline:0;color:#e8eef8;font-size:16px;letter-spacing:2px}
+#girisKilit button{padding:0 16px;align-self:stretch;background:#2f6fe4;border:0;color:#fff;cursor:pointer;display:flex;align-items:center}
+#girisKilit.hata .kutu{border-color:#e5484d;animation:gkSalla .35s}
+@keyframes gkSalla{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+</style>
+<script>
+(function () {
+  // Web sürümü için tek şifreli giriş (APK ve yerel test kopyasında atlanır). Şifrenin kendisi değil, karması tutulur.
+  var K = '2af5c55df3fe20c16b73c08113249eed2a39c64715035ea0b403eaa17d6368d9', A = 'hnlGiris';
+  var h = location.hostname;
+  if (location.protocol === 'file:' || h === 'localhost' || h === '127.0.0.1' || h === 'appassets.androidplatform.net' || window.HunelAndroid) return;
+  try { if (localStorage.getItem(A) === K) return; } catch (e) {}
+  document.documentElement.classList.add('kilit');
+  function karma(t) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode('merkut-giris:' + t)).then(function (b) {
+      return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    });
+  }
+  function kur() {
+    var d = document.createElement('div'); d.id = 'girisKilit';
+    d.innerHTML = '<form autocomplete="on"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#7fa6e8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.3" fill="#7fa6e8"/></svg>'
+      + '<div class="kutu"><input type="password" name="password" autocomplete="current-password" aria-label="Şifre">'
+      + '<button type="submit" aria-label="Gir"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div></form>';
+    document.body.appendChild(d);
+    var g = d.querySelector('input');
+    d.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      karma(g.value).then(function (x) {
+        if (x === K) {
+          try { localStorage.setItem(A, K); } catch (e2) {}
+          d.remove(); document.documentElement.classList.remove('kilit');
+          window.dispatchEvent(new Event('resize'));
+        } else { d.classList.remove('hata'); void d.offsetWidth; d.classList.add('hata'); g.value = ''; g.focus(); }
+      });
+    });
+    setTimeout(function () { g.focus(); }, 50);
+  }
+  if (document.body) kur(); else document.addEventListener('DOMContentLoaded', kur);
+})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0A1628">
